@@ -7,6 +7,7 @@ const path = require('node:path');
 const db = require('./db.js');
 const outreach = require('./outreach.js');
 const gmail = require('./gmail.js');
+const jobs = require('./jobs.js');
 
 const PORT = Number(process.env.OEH_PORT || 8765);
 const HOST = process.env.OEH_HOST || '127.0.0.1';
@@ -63,6 +64,11 @@ async function handle(req, res) {
     if (u.pathname === '/outreach/event' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, outreach.recordEvent(b.email, b)); }
     if (om && req.method === 'PATCH') { const b = await readBody(req); const c = outreach.setFollowUp(decodeURIComponent(om[1]), b.nextFollowUpAt, b.note); return c ? send(res, 200, c) : send(res, 404, { error: 'not found' }); }
     if (u.pathname === '/outreach/export' && req.method === 'GET') return send(res, 200, outreach.exportJson(q), 'application/json');
+    if (u.pathname === '/jobs' && req.method === 'GET') return send(res, 200, jobs.list(q));
+    if (u.pathname === '/jobs' && req.method === 'POST') return send(res, 200, jobs.upsert(await readBody(req)));
+    if (u.pathname === '/jobs/analyze' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, await jobs.analyze(b.post || b)); }
+    if (u.pathname === '/jobs/summary' && req.method === 'GET') return send(res, 200, jobs.summary());
+    if (u.pathname === '/jobs/export' && req.method === 'GET') return send(res, 200, jobs.exportJson(q), 'application/json');
     if (u.pathname === '/contacts' && req.method === 'GET') return send(res, 200, db.list(q));
     if (u.pathname === '/contacts' && req.method === 'POST') return send(res, 200, db.add(await readBody(req)));
     if (u.pathname === '/contacts' && req.method === 'DELETE') { db.clear(); return send(res, 200, { cleared: true }); }

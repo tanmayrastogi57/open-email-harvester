@@ -46,6 +46,36 @@ components:
         tags: { type: array, items: { type: string } }
         notes: { type: string }
         events: { type: array, items: { type: object } }
+    JobPost:
+      type: object
+      properties:
+        id: { type: string }
+        postId: { type: string }
+        sourceUrl: { type: string }
+        source: { type: string }
+        postType: { type: string, enum: [original, repost, sponsored, comment, unknown] }
+        author: { type: string }
+        authorProfileUrl: { type: string }
+        postedAt: { type: string, format: date-time }
+        postedAtText: { type: string }
+        company: { type: string }
+        role: { type: string }
+        experienceMinYears: { type: number }
+        experienceMaxYears: { type: number }
+        requiredSkills: { type: array, items: { type: string } }
+        preferredSkills: { type: array, items: { type: string } }
+        location: { type: string }
+        workMode: { type: string }
+        employmentType: { type: string }
+        salary: { type: string }
+        isJobPost: { type: boolean }
+        contacts: { type: array, items: { type: object } }
+        evidence: { type: array, items: { type: object } }
+        confidence: { type: object }
+        analysisStatus: { type: string }
+        model: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
 security:
   - bearer: []
   - {}
@@ -109,6 +139,27 @@ paths:
       summary: Create or update outreach records
       requestBody: { required: true, content: { application/json: { schema: { oneOf: [{ $ref: '#/components/schemas/OutreachRecord' }, { type: array, items: { $ref: '#/components/schemas/OutreachRecord' } }] } } } }
       responses: { '200': { description: Added and updated counts } }
+  /jobs:
+    get:
+      operationId: listJobPosts
+      summary: List or search locally analyzed job posts
+      parameters: [{ $ref: '#/components/parameters/query' }, { name: postType, in: query, schema: { type: string } }, { name: isJobPost, in: query, schema: { type: boolean } }]
+      responses: { '200': { description: Job posts, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/JobPost' } } } } } }
+    post:
+      operationId: upsertJobPosts
+      summary: Store locally analyzed job posts
+      requestBody: { required: true, content: { application/json: { schema: { oneOf: [{ $ref: '#/components/schemas/JobPost' }, { type: array, items: { $ref: '#/components/schemas/JobPost' } }] } } } }
+      responses: { '200': { description: Added and updated counts } }
+  /jobs/analyze:
+    post:
+      operationId: analyzeJobPost
+      summary: Analyze one visible post with the configured local model and save its metadata
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { post: { type: object, required: [text] } } } } } }
+      responses: { '200': { description: Analyzed job post and linked contacts } }
+  /jobs/summary:
+    get: { operationId: jobSummary, summary: Counts of analyzed job posts, responses: { '200': { description: Summary } } }
+  /jobs/export:
+    get: { operationId: exportJobPosts, summary: Export analyzed job posts as JSON, parameters: [{ $ref: '#/components/parameters/query' }, { name: postType, in: query, schema: { type: string } }], responses: { '200': { description: JSON export } } }
   /outreach/summary:
     get: { operationId: outreachSummary, summary: Outreach status counts, responses: { '200': { description: Summary } } }
   /outreach/event:

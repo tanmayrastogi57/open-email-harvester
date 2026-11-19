@@ -1,6 +1,6 @@
 ---
 name: open-email-harvester
-description: Use the Open Email Harvester extension and local MCP/REST bridge to extract contacts, manage outreach metadata, synchronize Gmail metadata, and operate the local dashboard safely.
+description: Use the Open Email Harvester extension and local MCP/REST bridge to extract contacts, analyze bounded LinkedIn job feeds with a local model, manage outreach metadata, synchronize Gmail metadata, and operate the local dashboard safely.
 ---
 
 # Open Email Harvester
@@ -13,6 +13,7 @@ Use this skill when the user asks to scan a page, save or search contacts, use t
 - The REST bridge serves the dashboard at `/outreach/dashboard` and binds to `127.0.0.1` by default.
 - When the MCP entrypoint (`server/mcp.js`) starts, it checks the bridge health endpoint and starts `server/bridge.js` on demand. On Windows, the optional per-user task installed by `npm run autostart:install` starts the bridge at sign-in; the extension can then open the dashboard on Chrome startup.
 - Treat the MCP tool schemas and the implementation in `server/mcp.js`, `server/host.js`, and `server/outreach.js` as the source of truth. Do not invent tool names or fields.
+- Job-post analysis uses the configured localhost OpenAI-compatible model endpoint. The extension sends one bounded visible post at a time; the local model writes normalized job metadata, evidence, confidence, and linked contact IDs to `jobs.json`.
 
 ## Contact workflow
 
@@ -23,6 +24,13 @@ Use the narrowest tool that matches the request:
 - `validate_email`, `list_domains`, and `export_contacts` for offline checks, grouping, and exports.
 
 When scanning through the extension, preserve the source URL, page title, domain, and extraction validity where available. Do not claim that a page was scanned unless the extension or supplied content was actually processed.
+
+## Job-post workflow
+
+- Use the extension's feed scanner for bounded, date-windowed LinkedIn collection. Prefer the platform's latest-first view, but use post timestamps and IDs as the source of truth because feed ordering can be inconsistent.
+- Keep sponsored posts, reposts, and relevant comments with their `postType`; exclude sidebar and navigation content.
+- Use `list_job_posts`, `search_job_posts`, `job_summary`, and `export_job_posts` to answer questions from stored job metadata. The connected AI reads the collected records; it is not required to perform collection or extraction.
+- Treat `null`, empty arrays, evidence snippets, and confidence values as meaningful uncertainty signals. Do not turn missing model fields into guesses.
 
 ## Outreach and Gmail workflow
 

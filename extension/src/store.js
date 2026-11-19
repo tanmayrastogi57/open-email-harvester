@@ -13,10 +13,13 @@
       if (prev) {
         prev.tags = [...new Set([...(prev.tags || []), ...(c.tags || [])])];
         prev.sources = [...new Set([...(prev.sources || []), ...(c.sources || [])])];
+        prev.jobPostIds = [...new Set([...(prev.jobPostIds || []), ...(c.jobPostIds || [])])];
         if (!prev.name && c.name) prev.name = c.name;
+        if (!prev.company && c.company) prev.company = c.company;
+        if (!prev.role && c.role) prev.role = c.role;
         if (c.notes && !prev.notes) prev.notes = c.notes;
       } else {
-        map.set(k, Object.assign({ id: k, tags: [], sources: [], notes: '', createdAt: new Date().toISOString() }, c));
+        map.set(k, Object.assign({ id: k, tags: [], sources: [], jobPostIds: [], notes: '', createdAt: new Date().toISOString() }, c));
         added++;
       }
     }
@@ -49,7 +52,7 @@
     return g;
   }
 
-  const COLS = ['type', 'email', 'phone', 'url', 'name', 'domain', 'company', 'pageTitle', 'tags', 'notes', 'sources', 'createdAt'];
+  const COLS = ['type', 'email', 'phone', 'url', 'name', 'domain', 'company', 'role', 'pageTitle', 'tags', 'notes', 'sources', 'jobPostIds', 'createdAt'];
   function csvCell(v) {
     const s = Array.isArray(v) ? v.join('|') : v == null ? '' : String(v);
     return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
@@ -71,7 +74,7 @@
     const [head, ...body] = rows;
     return body.filter((r) => r.length > 1).map((r) => {
       const o = {};
-      head.forEach((h, i) => { o[h] = ['tags', 'sources'].includes(h) ? (r[i] ? r[i].split('|') : []) : r[i] || ''; });
+      head.forEach((h, i) => { o[h] = ['tags', 'sources', 'jobPostIds'].includes(h) ? (r[i] ? r[i].split('|') : []) : r[i] || ''; });
       return o;
     });
   }

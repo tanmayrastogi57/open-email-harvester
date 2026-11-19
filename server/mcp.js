@@ -5,6 +5,7 @@ const db = require('./db.js');
 const S = require('../extension/src/store.js');
 const outreach = require('./outreach.js');
 const gmail = require('./gmail.js');
+const jobs = require('./jobs.js');
 const host = require('./host.js');
 
 const str = { type: 'string' };
@@ -25,6 +26,10 @@ const TOOLS = [
   { name: 'set_outreach_followup', description: 'Set or clear the next follow-up date for a recipient.', inputSchema: { type: 'object', properties: { email: str, nextFollowUpAt: str, note: str }, required: ['email'] } },
   { name: 'outreach_summary', description: 'Return counts of outreach records by status and the number of due follow-ups.', inputSchema: { type: 'object', properties: {} } },
   { name: 'export_outreach', description: 'Export outreach records as JSON text.', inputSchema: { type: 'object', properties: { query: str, status: str, tag: str, due: { type: 'boolean' } } } },
+  { name: 'list_job_posts', description: 'List locally analyzed job posts and their linked contacts, evidence, and confidence.', inputSchema: { type: 'object', properties: { query: str, postType: str, isJobPost: { type: 'boolean' } } } },
+  { name: 'search_job_posts', description: 'Search analyzed job posts across company, role, skills, location, evidence, and contacts.', inputSchema: { type: 'object', properties: { query: str }, required: ['query'] } },
+  { name: 'job_summary', description: 'Return counts for analyzed job posts and post types.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'export_job_posts', description: 'Export locally analyzed job posts as JSON text.', inputSchema: { type: 'object', properties: { query: str, postType: str, isJobPost: { type: 'boolean' } } } },
   { name: 'gmail_connection_status', description: 'Show whether this local bridge has a Gmail OAuth connection and its last sync status.', inputSchema: { type: 'object', properties: {} } },
   { name: 'sync_gmail_outreach', description: 'Synchronize Gmail message metadata into the local outreach tracker. Requires a Gmail account connected through the local bridge.', inputSchema: { type: 'object', properties: {} } },
   { name: 'reconcile_outreach_from_gmail', description: 'Apply normalized Gmail metadata from an AI Gmail connector to the same idempotent reconciliation logic used by direct Gmail sync. Do not include message bodies or credentials.', inputSchema: { type: 'object', properties: { messages: { type: 'array', items: { type: 'object' } } }, required: ['messages'] } },
@@ -47,6 +52,10 @@ function call(name, a) {
     case 'set_outreach_followup': return outreach.setFollowUp(a.email, a.nextFollowUpAt, a.note) || { error: 'not found' };
     case 'outreach_summary': return outreach.summary();
     case 'export_outreach': return outreach.exportJson(a);
+    case 'list_job_posts': return jobs.list(a);
+    case 'search_job_posts': return jobs.list({ query: a.query });
+    case 'job_summary': return jobs.summary();
+    case 'export_job_posts': return jobs.exportJson(a);
     case 'gmail_connection_status': return gmail.status();
     case 'sync_gmail_outreach': return gmail.syncOutreach();
     case 'reconcile_outreach_from_gmail': return outreach.reconcileGmail(a.messages);

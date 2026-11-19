@@ -7,7 +7,9 @@ const fs = require('node:fs');
 process.env.OEH_DATA = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'oeh-')), 'c.json');
 process.env.OEH_OUTREACH_DATA = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'oeh-outreach-')), 'outreach.json');
 process.env.OEH_GMAIL_TOKEN_DATA = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'oeh-gmail-')), 'gmail-tokens.json');
+process.env.OEH_JOBS_DATA = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'oeh-jobs-')), 'jobs.json');
 const { handle } = require('../server/mcp.js');
+const { upsert: upsertJobs } = require('../server/jobs.js');
 const { start } = require('../server/bridge.js');
 
 const call = (name, args) => JSON.parse(handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }).result.content[0].text);
@@ -41,7 +43,13 @@ test('MCP add/tag/search/extract', () => {
   assert.equal(r.emails[0].email, 'bob@example.org');
   assert.equal(call('search_contacts', { query: 'bob' }).length, 1);
 });
+test('MCP job records are searchable by the connected AI', () => {
+  assert.equal(upsertJobs([{ id: 'post-1', sourceUrl: 'https://www.linkedin.com/posts/post-1', company: 'Example', role: 'Backend Engineer', requiredSkills: ['Python', 'Django'], isJobPost: true }]).added, 1);
+  assert.equal(call('search_job_posts', { query: 'Django' })[0].company, 'Example');
+  assert.equal(call('job_summary').jobPosts, 1);
+});
 test('HTTP bridge', async () => {
+  fs.rmSync(process.env.OEH_JOBS_DATA, { force: true });
   const srv = await start(0, '127.0.0.1');
   const base = 'http://127.0.0.1:' + srv.address().port;
   try {
@@ -51,11 +59,15 @@ test('HTTP bridge', async () => {
     const dashboard = await (await fetch(base + '/outreach/dashboard')).text();
     assert.equal(dashboard.includes('Connect Gmail'), true);
     assert.equal(dashboard.includes('Harvested contacts'), true);
-    assert.equal(dashboard.includes("fetch('/contacts?'+cp"), true);
+    assert.equal(dashboard.includes("fetchJson('/jobs'"), true);
     await fetch(base + '/contacts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify([{ email: 'c@example.net' }]) });
     const list = await (await fetch(base + '/contacts?query=example.net')).json();
     assert.equal(list.length, 1);
     const csv = await (await fetch(base + '/export?format=csv')).text();
     assert.match(csv, /c@example\.net/);
+    await fetch(base + '/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify([{ id: 'http-job', company: 'HTTP Co', role: 'Python Engineer', isJobPost: true }]) });
+    const jobs = await (await fetch(base + '/jobs?query=Python')).json();
+    assert.equal(jobs.length, 1);
+    assert.equal((await (await fetch(base + '/jobs/summary')).json()).jobPosts, 1);
   } finally { srv.close(); }
 });

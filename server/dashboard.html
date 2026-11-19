@@ -1,32 +1,243 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Outreach CRM</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open Email Harvester · Local Intelligence</title>
   <style>
-    :root{color-scheme:dark;font:14px system-ui,sans-serif;background:#111827;color:#e5e7eb}body{margin:0;padding:24px;max-width:1400px;margin-inline:auto}h1{margin:0 0 6px}p{color:#9ca3af}.cards{display:flex;gap:12px;flex-wrap:wrap;margin:20px 0}.card{background:#1f2937;border:1px solid #374151;border-radius:12px;padding:14px 18px;min-width:115px}.card b{display:block;font-size:24px}.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}input,select,button{background:#111827;color:#e5e7eb;border:1px solid #4b5563;border-radius:7px;padding:9px}button{cursor:pointer;background:#2563eb;border-color:#2563eb}button.secondary{background:#374151;border-color:#4b5563}button:disabled{cursor:not-allowed;opacity:.55}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}#gmailStatus{align-self:center;color:#9ca3af}#gmailStatus[data-state="connected"]{color:#86efac}#gmailStatus[data-state="error"]{color:#fca5a5}.tabs{display:flex;gap:8px;border-bottom:1px solid #374151;margin:24px 0 16px}.tabs button{background:transparent;border:0;border-radius:0;color:#9ca3af;padding:12px 16px}.tabs button[aria-selected="true"]{color:#fff;border-bottom:2px solid #60a5fa}.panel[hidden]{display:none}.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;background:#1f2937;border-radius:10px;overflow:hidden}th,td{text-align:left;padding:10px;border-bottom:1px solid #374151;vertical-align:top}th{color:#9ca3af;font-size:12px;text-transform:uppercase}td small{display:block;color:#9ca3af;margin-top:4px}.pill{display:inline-block;padding:3px 7px;border-radius:999px;background:#374151}.due{color:#fbbf24}.empty{padding:30px;text-align:center;color:#9ca3af}.pagination{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin:12px 0;color:#cbd5e1}@media(max-width:800px){body{padding:14px}.cards{gap:8px}.card{min-width:78px;flex:1}table{font-size:12px}th,td{padding:8px}}
+    :root {
+      color-scheme: dark;
+      --bg: #080d19;
+      --surface: #101827;
+      --surface-2: #151f31;
+      --surface-3: #1a263b;
+      --line: #26354c;
+      --line-strong: #344764;
+      --text: #f4f7fb;
+      --muted: #91a2bb;
+      --blue: #6d8cff;
+      --blue-soft: #23335f;
+      --mint: #63d7b0;
+      --amber: #f3bd64;
+      --rose: #f58a9a;
+      --shadow: 0 20px 60px rgba(0, 0, 0, .22);
+      font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; background: radial-gradient(circle at 78% -10%, #1d2d56 0, transparent 32rem), var(--bg); }
+    button, input, select { font: inherit; }
+    button, select, input { color: var(--text); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 9px; }
+    button { min-height: 40px; padding: 0 14px; cursor: pointer; transition: background .18s ease, border-color .18s ease, transform .18s ease; }
+    button:hover { background: var(--surface-3); border-color: #52698e; }
+    button:active { transform: translateY(1px); }
+    button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+    button.primary { background: var(--blue); border-color: var(--blue); color: #061022; font-weight: 700; }
+    button.primary:hover { background: #8ca4ff; border-color: #8ca4ff; }
+    button.secondary { background: transparent; }
+    button.danger { color: var(--rose); }
+    input, select { min-height: 40px; padding: 0 11px; }
+    input::placeholder { color: #71839e; }
+    a { color: #9eb2ff; }
+    .app { width: min(1500px, 100%); margin: 0 auto; padding: 24px clamp(16px, 3vw, 42px) 42px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 42px; }
+    .brand { display: flex; align-items: center; gap: 11px; font-weight: 700; letter-spacing: .01em; }
+    .brand-mark { width: 14px; height: 14px; border-radius: 4px; background: linear-gradient(135deg, var(--blue), var(--mint)); box-shadow: 0 0 24px rgba(109, 140, 255, .55); }
+    .top-actions, .inline-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .status { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+    .status[data-state="connected"] .status-dot { background: var(--mint); }
+    .status[data-state="error"] .status-dot { background: var(--rose); }
+    .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 360px); gap: 32px; align-items: end; margin-bottom: 28px; }
+    .eyebrow { margin: 0 0 8px; color: var(--blue); font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+    h1 { max-width: 760px; margin: 0; font-size: clamp(30px, 4vw, 52px); line-height: 1.02; letter-spacing: -.045em; }
+    .hero-copy { max-width: 740px; margin: 14px 0 0; color: var(--muted); font-size: 16px; }
+    .model-card { padding: 17px; background: linear-gradient(145deg, rgba(32, 49, 83, .95), rgba(16, 24, 39, .96)); border: 1px solid #38527a; border-radius: 15px; box-shadow: var(--shadow); }
+    .model-card strong { display: block; margin: 6px 0 3px; font-size: 17px; }
+    .model-card p { margin: 0; color: var(--muted); font-size: 12px; }
+    .model-label { color: var(--mint); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    .cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 24px 0 32px; }
+    .card { min-height: 112px; padding: 16px; background: rgba(16, 24, 39, .9); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .12); }
+    .card-label { color: var(--muted); font-size: 12px; }
+    .card-value { display: block; margin: 8px 0 5px; font-size: 30px; line-height: 1; letter-spacing: -.04em; }
+    .card-meta { color: #71839e; font-size: 12px; }
+    .card:nth-child(1) .card-value { color: var(--blue); }
+    .card:nth-child(2) .card-value { color: var(--mint); }
+    .card:nth-child(3) .card-value { color: var(--amber); }
+    .card:nth-child(4) .card-value { color: var(--rose); }
+    .tabs { display: flex; gap: 5px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+    .tabs button { min-height: 48px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); background: transparent; white-space: nowrap; }
+    .tabs button[aria-selected="true"] { border-bottom-color: var(--blue); color: var(--text); background: linear-gradient(180deg, transparent, rgba(109, 140, 255, .08)); }
+    .panel { padding-top: 18px; }
+    .panel[hidden] { display: none; }
+    .panel-header { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .panel-header h2 { margin: 0; font-size: 21px; letter-spacing: -.02em; }
+    .panel-header p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 14px 0; padding: 12px; background: rgba(16, 24, 39, .76); border: 1px solid var(--line); border-radius: 12px; }
+    .toolbar .grow { flex: 1 1 240px; }
+    .toolbar label { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+    .check { min-height: 40px; padding: 0 8px; }
+    .check input { accent-color: var(--blue); }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 13px; box-shadow: var(--shadow); }
+    table { width: 100%; min-width: 880px; border-collapse: collapse; background: rgba(16, 24, 39, .94); }
+    th, td { padding: 13px 14px; border-bottom: 1px solid rgba(38, 53, 76, .76); text-align: left; vertical-align: top; }
+    th { color: #7890b1; background: #0d1524; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+    tr:last-child td { border-bottom: 0; }
+    tbody tr { transition: background .16s ease; }
+    tbody tr:hover { background: rgba(109, 140, 255, .06); }
+    td strong { display: block; font-size: 14px; }
+    td small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+    .row-link { height: auto; min-height: 0; padding: 0; border: 0; background: transparent; color: #c6d0ff; text-align: left; font-weight: 700; }
+    .row-link:hover { color: #fff; background: transparent; border: 0; text-decoration: underline; }
+    .pill, .tag { display: inline-flex; align-items: center; width: fit-content; padding: 4px 8px; border-radius: 999px; background: var(--surface-3); color: #c9d3e4; font-size: 11px; white-space: nowrap; }
+    .pill.blue { background: var(--blue-soft); color: #b7c5ff; }
+    .pill.mint { background: rgba(99, 215, 176, .12); color: var(--mint); }
+    .pill.amber { background: rgba(243, 189, 100, .12); color: var(--amber); }
+    .pill.rose { background: rgba(245, 138, 154, .12); color: var(--rose); }
+    .tags { display: flex; flex-wrap: wrap; gap: 5px; max-width: 260px; }
+    .tag { padding: 3px 7px; color: #aebddd; }
+    .confidence { display: flex; align-items: center; gap: 8px; min-width: 116px; }
+    .confidence-bar { width: 62px; height: 5px; overflow: hidden; border-radius: 5px; background: var(--surface-3); }
+    .confidence-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--amber), var(--mint)); }
+    .empty { padding: 44px 20px; color: var(--muted); text-align: center; }
+    .pagination { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin: 12px 0; color: var(--muted); font-size: 12px; }
+    .pagination button { min-height: 34px; padding: 0 11px; }
+    .notice { min-height: 22px; margin: 10px 0; color: var(--muted); font-size: 12px; }
+    .notice[data-kind="error"] { color: var(--rose); }
+    .dialog-backdrop { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 20px; background: rgba(2, 6, 14, .72); backdrop-filter: blur(8px); }
+    .dialog-backdrop[hidden] { display: none; }
+    .dialog { width: min(720px, 100%); max-height: min(760px, 92vh); overflow: auto; padding: 22px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 17px; box-shadow: var(--shadow); }
+    .dialog-header { display: flex; justify-content: space-between; gap: 20px; }
+    .dialog h2 { margin: 0; letter-spacing: -.03em; }
+    .dialog-section { padding: 17px 0; border-top: 1px solid var(--line); }
+    .dialog-section h3 { margin: 0 0 8px; color: var(--muted); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+    .evidence { margin: 0; padding: 10px 12px; border-left: 2px solid var(--blue); background: rgba(109, 140, 255, .07); color: #c8d3e5; font-size: 13px; }
+    .evidence + .evidence { margin-top: 8px; }
+    @media (max-width: 1100px) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } .hero { grid-template-columns: 1fr; } .model-card { max-width: 520px; } }
+    @media (max-width: 650px) { .app { padding: 16px 12px 28px; } .topbar { align-items: flex-start; flex-direction: column; margin-bottom: 28px; } .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .card { min-height: 100px; } .card-value { font-size: 25px; } .panel-header { align-items: flex-start; flex-direction: column; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; } }
   </style>
 </head>
 <body>
-  <h1>Outreach CRM</h1><p>Local tracker for sent emails, replies, follow-ups, and job metadata.</p>
-  <div class="toolbar"><span id="gmailStatus" aria-live="polite" data-state="checking">Checking Gmail connection…</span><button id="connectGmail" type="button">Connect Gmail</button><button class="secondary" id="syncGmail" type="button" disabled>Sync now</button><button class="secondary" id="disconnectGmail" type="button" disabled>Disconnect</button></div>
-  <section class="cards" id="cards"></section>
-  <nav class="tabs" aria-label="Dashboard sections"><button id="outreachTab" role="tab" aria-selected="true" aria-controls="outreachPanel">Outreach <span id="outreachCount"></span></button><button id="contactsTab" role="tab" aria-selected="false" aria-controls="contactsPanel">Harvested contacts <span id="contactsCount"></span></button></nav>
-  <section class="panel" id="outreachPanel" role="tabpanel" aria-labelledby="outreachTab"><div class="toolbar"><input id="q" aria-label="Search outreach" placeholder="Search person, email, company, role"><select id="status" aria-label="Filter by response"><option value="">All responses</option><option value="awaiting">No reply yet</option><option value="replied">Replied</option><option value="interview">Interview</option><option value="rejected">Rejected</option><option value="bounced">Delivery failed</option><option value="sent">Sent / followed up</option></select><button id="refresh">Refresh</button><button class="secondary" id="due">Due follow-ups</button><label>Rows <select id="outreachPageSize" aria-label="Outreach rows per page"><option>10</option><option>25</option><option>50</option></select></label></div><div class="table-wrap"><table><thead><tr><th>Contact</th><th>Role / company</th><th>What happened</th><th>Last email</th><th>Interview link</th><th>Next follow-up</th></tr></thead><tbody id="rows"></tbody></table></div><div class="pagination"><span id="outreachPageInfo" aria-live="polite"></span><button class="secondary" id="outreachPrev">Previous</button><button class="secondary" id="outreachNext">Next</button></div></section>
-  <section class="panel" id="contactsPanel" role="tabpanel" aria-labelledby="contactsTab" hidden><p>Page-scanned contacts synced from your browser extension.</p><div class="toolbar"><input id="contactQ" aria-label="Search harvested contacts" placeholder="Search email, name, domain or source"><select id="contactType" aria-label="Filter contact type"><option value="">All types</option><option value="email">Emails</option><option value="phone">Phones</option><option value="social">Social links</option></select><button class="secondary" id="contactRefresh">Refresh</button><label>Rows <select id="contactPageSize" aria-label="Contact rows per page"><option>10</option><option>25</option><option>50</option></select></label></div><div class="table-wrap"><table><thead><tr><th>Value</th><th>Type</th><th>Domain</th><th>Source page</th><th>Validity</th></tr></thead><tbody id="contactRows"></tbody></table></div><div class="pagination"><span id="contactPageInfo" aria-live="polite"></span><button class="secondary" id="contactPrev">Previous</button><button class="secondary" id="contactNext">Next</button></div></section>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Open Email Harvester</span></div>
+      <div class="top-actions"><span class="status" id="gmailStatus" aria-live="polite" data-state="checking"><span class="status-dot" aria-hidden="true"></span><span>Checking Gmail connection…</span></span><button id="connectGmail" type="button">Connect Gmail</button><button class="secondary" id="syncGmail" type="button" disabled>Sync now</button><button class="secondary" id="disconnectGmail" type="button" disabled>Disconnect</button><button class="primary" id="refresh" type="button">Refresh data</button></div>
+    </header>
+
+    <section class="hero" aria-labelledby="pageTitle">
+      <div><p class="eyebrow">Local intelligence workspace</p><h1 id="pageTitle">Your hiring signal, organized.</h1><p class="hero-copy">Review analyzed job posts, recruiter contacts, and outreach activity from one private local dashboard. Every job signal keeps its source, evidence, and confidence.</p></div>
+      <aside class="model-card"><span class="model-label">Analysis boundary</span><strong>Local model → local bridge</strong><p>Connected AIs can search saved intelligence through MCP or REST. Collection and enrichment stay on this machine.</p></aside>
+    </section>
+
+    <section class="cards" id="cards" aria-label="Workspace summary"></section>
+    <p class="notice" id="notice" role="status" aria-live="polite"></p>
+
+    <nav class="tabs" aria-label="Dashboard sections">
+      <button id="jobsTab" role="tab" aria-selected="true" aria-controls="jobsPanel">Job intelligence <span id="jobsCount"></span></button>
+      <button id="outreachTab" role="tab" aria-selected="false" aria-controls="outreachPanel">Outreach <span id="outreachCount"></span></button>
+      <button id="contactsTab" role="tab" aria-selected="false" aria-controls="contactsPanel">Contacts <span id="contactsCount"></span></button>
+    </nav>
+
+    <section class="panel" id="jobsPanel" role="tabpanel" aria-labelledby="jobsTab">
+      <div class="panel-header"><div><h2>Job intelligence</h2><p>Post-level extraction from your bounded feed scans.</p></div><div class="inline-actions"><button class="secondary" id="exportJobs" type="button">Export JSON</button></div></div>
+      <div class="toolbar" aria-label="Job filters"><input class="grow" id="jobQ" aria-label="Search jobs" placeholder="Search company, role, skills, location, evidence…"><select id="jobType" aria-label="Filter by post type"><option value="">All post types</option><option value="original">Original</option><option value="repost">Reposts</option><option value="sponsored">Sponsored</option><option value="comment">Comments</option></select><label class="check"><input id="jobOnly" type="checkbox"> Job posts only</label><select id="jobSort" aria-label="Sort jobs"><option value="postedAt">Sort: newest post</option><option value="updatedAt">Sort: recently analyzed</option><option value="company">Sort: company</option><option value="role">Sort: role</option><option value="confidence">Sort: confidence</option></select><select id="jobDirection" aria-label="Job sort direction"><option value="desc">Descending</option><option value="asc">Ascending</option></select><label>Rows <select id="jobPageSize" aria-label="Job rows per page"><option>10</option><option selected>25</option><option>50</option></select></label></div>
+      <div class="table-wrap"><table><thead><tr><th>Role / company</th><th>Contact signals</th><th>Skills</th><th>Published</th><th>Confidence</th><th>Source</th></tr></thead><tbody id="jobRows"></tbody></table></div><div class="pagination"><span id="jobPageInfo" aria-live="polite"></span><button class="secondary" id="jobPrev" type="button">Previous</button><button class="secondary" id="jobNext" type="button">Next</button></div>
+    </section>
+
+    <section class="panel" id="outreachPanel" role="tabpanel" aria-labelledby="outreachTab" hidden>
+      <div class="panel-header"><div><h2>Outreach pipeline</h2><p>Track replies, interviews, bounces, and follow-ups without leaving your machine.</p></div></div>
+      <div class="toolbar" aria-label="Outreach filters"><input class="grow" id="q" aria-label="Search outreach" placeholder="Search person, email, company, role…"><select id="status" aria-label="Filter by response"><option value="">All responses</option><option value="awaiting">No reply yet</option><option value="replied">Replied</option><option value="interview">Interview</option><option value="rejected">Rejected</option><option value="bounced">Delivery failed</option><option value="sent">Sent / followed up</option></select><button class="secondary" id="due" type="button">Due follow-ups</button><select id="outreachSort" aria-label="Sort outreach"><option value="updatedAt">Sort: recent activity</option><option value="company">Sort: company</option><option value="role">Sort: role</option><option value="status">Sort: status</option></select><select id="outreachDirection" aria-label="Outreach sort direction"><option value="desc">Descending</option><option value="asc">Ascending</option></select><label>Rows <select id="outreachPageSize" aria-label="Outreach rows per page"><option>10</option><option selected>25</option><option>50</option></select></label></div>
+      <div class="table-wrap"><table><thead><tr><th>Contact</th><th>Role / company</th><th>State</th><th>Last email</th><th>Interview link</th><th>Next follow-up</th></tr></thead><tbody id="rows"></tbody></table></div><div class="pagination"><span id="outreachPageInfo" aria-live="polite"></span><button class="secondary" id="outreachPrev" type="button">Previous</button><button class="secondary" id="outreachNext" type="button">Next</button></div>
+    </section>
+
+    <section class="panel" id="contactsPanel" role="tabpanel" aria-labelledby="contactsTab" hidden>
+      <div class="panel-header"><div><h2>Harvested contacts</h2><p>Contacts linked to source pages and analyzed job posts.</p></div><div class="inline-actions"><button class="secondary" id="exportContacts" type="button">Export CSV</button></div></div>
+      <div class="toolbar" aria-label="Contact filters"><input class="grow" id="contactQ" aria-label="Search contacts" placeholder="Search email, name, company, domain, source…"><select id="contactType" aria-label="Filter contact type"><option value="">All types</option><option value="email">Emails</option><option value="phone">Phones</option><option value="social">Social links</option></select><select id="contactValidity" aria-label="Filter contact validity"><option value="">All validity</option><option value="ok">Valid</option><option value="role">Role account</option><option value="disposable">Disposable</option><option value="invalid">Invalid</option></select><select id="contactSort" aria-label="Sort contacts"><option value="createdAt">Sort: newest</option><option value="company">Sort: company</option><option value="domain">Sort: domain</option><option value="name">Sort: name</option></select><select id="contactDirection" aria-label="Contact sort direction"><option value="desc">Descending</option><option value="asc">Ascending</option></select><label>Rows <select id="contactPageSize" aria-label="Contact rows per page"><option>10</option><option selected>25</option><option>50</option></select></label></div>
+      <div class="table-wrap"><table><thead><tr><th>Value</th><th>Type</th><th>Company / domain</th><th>Source page</th><th>Validity</th><th>Linked jobs</th></tr></thead><tbody id="contactRows"></tbody></table></div><div class="pagination"><span id="contactPageInfo" aria-live="polite"></span><button class="secondary" id="contactPrev" type="button">Previous</button><button class="secondary" id="contactNext" type="button">Next</button></div>
+    </section>
+  </main>
+
+  <div class="dialog-backdrop" id="jobDialogBackdrop" hidden><article class="dialog" role="dialog" aria-modal="true" aria-labelledby="jobDialogTitle"><div class="dialog-header"><div><p class="eyebrow">Analyzed opportunity</p><h2 id="jobDialogTitle">Job details</h2><p id="jobDialogSub" class="hero-copy"></p></div><button class="secondary" id="closeJobDialog" type="button" aria-label="Close job details">Close</button></div><div id="jobDialogBody"></div></article></div>
+
   <script>
-    const $=id=>document.getElementById(id); let dueOnly=false,outreachData=[],contactData=[],outreachPage=1,contactPage=1;
-    const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-    function setBusy(id,busy,label){const button=$(id);button.disabled=busy;button.setAttribute('aria-busy',String(busy));if(label)button.textContent=label}
-    function renderGmailStatus(s){const connected=Boolean(s.connected);$('gmailStatus').dataset.state=connected?'connected':s.configured?'ready':'error';$('gmailStatus').textContent=connected?`Gmail connected: ${s.email||'account'}${s.lastSyncAt?` · Last sync ${s.lastSyncAt}`:''}`:(s.configured?'Gmail is ready to connect.':'Set OEH_GOOGLE_CLIENT_ID and OEH_GOOGLE_CLIENT_SECRET to enable Gmail login.');$('connectGmail').textContent=connected?'Reconnect Gmail':'Connect Gmail';$('syncGmail').textContent='Sync now';$('disconnectGmail').textContent='Disconnect';$('syncGmail').disabled=!connected;$('disconnectGmail').disabled=!connected}
-    async function gmailStatus(){try{const r=await fetch('/auth/gmail/status',{cache:'no-store'});if(!r.ok)throw new Error('Status request failed');const s=await r.json();renderGmailStatus(s);return s}catch(e){$('gmailStatus').dataset.state='error';$('gmailStatus').textContent='Gmail status unavailable.';$('syncGmail').disabled=true;$('disconnectGmail').disabled=true;return null}}
-    function pageWindow(data,page,size){const pages=Math.max(1,Math.ceil(data.length/size));page=Math.min(Math.max(1,page),pages);return {items:data.slice((page-1)*size,page*size),page,pages,start:data.length?(page-1)*size+1:0,end:Math.min(page*size,data.length)}}
-    function responseState(x){if(x.status==='interview'||x.status==='rejected'||x.status==='bounced'||x.status==='replied')return x.status;if(x.lastInboundAt)return 'replied';return 'awaiting'}
-    function renderOutreach(){const q=$('q').value.trim().toLowerCase(),status=$('status').value;const filtered=outreachData.filter(x=>(!status||(status==='sent'?['sent','followed_up'].includes(x.status):responseState(x)===status))&&(!dueOnly||(x.nextFollowUpAt&&x.nextFollowUpAt.slice(0,10)<=new Date().toISOString().slice(0,10)&&!['closed','rejected'].includes(x.status)))&&(!q||JSON.stringify(x).toLowerCase().includes(q)));const size=Number($('outreachPageSize').value),p=pageWindow(filtered,outreachPage,size);outreachPage=p.page;$('rows').innerHTML=p.items.length?p.items.map(x=>{const event=(x.events||[]).slice().sort((a,b)=>String(b.at).localeCompare(String(a.at)))[0];const state=responseState(x);const link=x.interviewUrl||((x.events||[]).find(e=>e.interviewUrl)||{}).interviewUrl;const linkHtml=link&&/^https?:\/\//i.test(link)?`<a href="${escapeHtml(link)}" target="_blank" rel="noopener">Open interview link</a>`:'—';return `<tr><td><b>${escapeHtml(x.name||'—')}</b><small>${escapeHtml(x.email)}</small></td><td>${escapeHtml(x.role||'—')}<small>${escapeHtml(x.company||'')}</small></td><td><span class="pill">${escapeHtml(state==='awaiting'?'No reply yet':state==='bounced'?'Delivery failed':state)}</span></td><td>${event?`${escapeHtml(event.subject||event.type)}<small>${escapeHtml(event.at)}</small>`:'—'}</td><td>${linkHtml}</td><td class="${x.nextFollowUpAt&&x.nextFollowUpAt.slice(0,10)<=new Date().toISOString().slice(0,10)?'due':''}">${escapeHtml(x.nextFollowUpAt||'—')}</td></tr>`}).join(''):'<tr><td class="empty" colspan="6">No matching outreach records.</td></tr>';$('outreachPageInfo').textContent=`Showing ${p.start}–${p.end} of ${filtered.length}`;$('outreachPrev').disabled=p.page<=1;$('outreachNext').disabled=p.page>=p.pages;$('outreachCount').textContent=`(${filtered.length})`}
-    function renderContacts(){const q=$('contactQ').value.trim().toLowerCase(),type=$('contactType').value;const filtered=contactData.filter(x=>(!type||x.type===type)&&(!q||JSON.stringify(x).toLowerCase().includes(q)));const p=pageWindow(filtered,contactPage,Number($('contactPageSize').value));contactPage=p.page;$('contactRows').innerHTML=p.items.length?p.items.map(x=>{const value=x.email||x.phone||x.url||'—';const source=(x.sources||[])[0]||'';return `<tr><td><b>${escapeHtml(value)}</b><small>${escapeHtml(x.name||'')}</small></td><td><span class="pill">${escapeHtml(x.type||'')}</span></td><td>${escapeHtml(x.domain||'—')}</td><td>${escapeHtml(x.pageTitle||'—')}<small>${escapeHtml(source)}</small></td><td>${escapeHtml(x.validity||'—')}</td></tr>`}).join(''):'<tr><td class="empty" colspan="5">No matching contacts. Check that extension sync is enabled.</td></tr>';$('contactPageInfo').textContent=`Showing ${p.start}–${p.end} of ${filtered.length}`;$('contactPrev').disabled=p.page<=1;$('contactNext').disabled=p.page>=p.pages;$('contactsCount').textContent=`(${filtered.length})`}
-    function render(){renderOutreach();renderContacts()}
-    async function load(){try{const [summaryResponse,rowsResponse,contactsResponse]=await Promise.all([fetch('/outreach/summary',{cache:'no-store'}),fetch('/outreach',{cache:'no-store'}),fetch('/contacts',{cache:'no-store'})]);if(!summaryResponse.ok||!rowsResponse.ok||!contactsResponse.ok)throw new Error('Dashboard data request failed');const s=await summaryResponse.json();outreachData=await rowsResponse.json();contactData=await contactsResponse.json();const noReply=outreachData.filter(x=>responseState(x)==='awaiting').length;$('cards').innerHTML=[['Awaiting reply',noReply],['Interviews',outreachData.filter(x=>responseState(x)==='interview').length],['Rejected',outreachData.filter(x=>responseState(x)==='rejected').length],['Delivery failed',s.counts.bounced],['Follow-ups due',s.due],['Harvested contacts',contactData.length]].map(([k,v])=>`<div class="card"><b>${escapeHtml(v)}</b>${escapeHtml(k)}</div>`).join('');outreachPage=1;contactPage=1;render()}catch(e){$('rows').innerHTML='<tr><td class="empty" colspan="6">Unable to load dashboard records.</td></tr>';$('contactRows').innerHTML='<tr><td class="empty" colspan="5">Unable to load harvested contacts.</td></tr>'}await gmailStatus()}
-    function last(x){const e=(x.events||[]).slice().sort((a,b)=>String(b.at).localeCompare(String(a.at)))[0];return e?`${escapeHtml(e.type)}<small>${escapeHtml(e.at)}</small>`:'—'}
-    $('refresh').onclick=load;$('contactRefresh').onclick=load;$('connectGmail').onclick=()=>{setBusy('connectGmail',true,'Opening Gmail…');window.location.href='/auth/gmail/start'};$('syncGmail').onclick=async()=>{setBusy('syncGmail',true,'Syncing…');try{const r=await fetch('/outreach/sync',{method:'POST'});if(!r.ok)throw new Error('Gmail sync failed');await load()}catch(e){$('gmailStatus').dataset.state='error';$('gmailStatus').textContent='Gmail sync failed. Try again.';await gmailStatus()}finally{if($('syncGmail').disabled===false)setBusy('syncGmail',false,'Sync now')}};$('disconnectGmail').onclick=async()=>{setBusy('disconnectGmail',true,'Disconnecting…');try{const r=await fetch('/auth/gmail/disconnect',{method:'POST'});if(!r.ok)throw new Error('Disconnect failed');await load()}catch(e){$('gmailStatus').dataset.state='error';$('gmailStatus').textContent='Could not disconnect Gmail.';await gmailStatus()}finally{if($('disconnectGmail').disabled===true)$('disconnectGmail').textContent='Disconnect'}};$('due').onclick=()=>{dueOnly=!dueOnly;$('due').textContent=dueOnly?'All applications':'Due follow-ups';outreachPage=1;renderOutreach()};$('q').oninput=()=>{outreachPage=1;renderOutreach()};$('status').onchange=()=>{outreachPage=1;renderOutreach()};$('outreachPageSize').onchange=()=>{outreachPage=1;renderOutreach()};$('contactQ').oninput=()=>{contactPage=1;renderContacts()};$('contactType').onchange=()=>{contactPage=1;renderContacts()};$('contactPageSize').onchange=()=>{contactPage=1;renderContacts()};$('outreachPrev').onclick=()=>{outreachPage--;renderOutreach()};$('outreachNext').onclick=()=>{outreachPage++;renderOutreach()};$('contactPrev').onclick=()=>{contactPage--;renderContacts()};$('contactNext').onclick=()=>{contactPage++;renderContacts()};$('outreachTab').onclick=()=>{$('outreachPanel').hidden=false;$('contactsPanel').hidden=true;$('outreachTab').setAttribute('aria-selected','true');$('contactsTab').setAttribute('aria-selected','false')};$('contactsTab').onclick=()=>{$('outreachPanel').hidden=true;$('contactsPanel').hidden=false;$('outreachTab').setAttribute('aria-selected','false');$('contactsTab').setAttribute('aria-selected','true')};load();setInterval(load,30000);setInterval(gmailStatus,5000);
+    const $ = (id) => document.getElementById(id);
+    let dueOnly = false;
+    let outreachData = [], contactData = [], jobData = [];
+    let outreachPage = 1, contactPage = 1, jobPage = 1;
+    const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+    const formatDate = (value) => { if (!value) return 'Unknown'; const date = new Date(value); return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); };
+    const shortDate = (value) => { if (!value) return 'Unknown'; const date = new Date(value); return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }); };
+    const pageWindow = (data, page, size) => { const pages = Math.max(1, Math.ceil(data.length / size)); page = Math.min(Math.max(1, page), pages); return { items: data.slice((page - 1) * size, page * size), page, pages, start: data.length ? (page - 1) * size + 1 : 0, end: Math.min(page * size, data.length) }; };
+    const sortData = (data, field, direction) => data.slice().sort((a, b) => { let left = a[field], right = b[field]; if (field === 'confidence') { left = Number(a.confidence?.overall || 0); right = Number(b.confidence?.overall || 0); } else if (field === 'postedAt' || field === 'updatedAt' || field === 'createdAt') { left = new Date(left || 0).getTime(); right = new Date(right || 0).getTime(); } else { left = String(left || '').toLowerCase(); right = String(right || '').toLowerCase(); } const result = left < right ? -1 : left > right ? 1 : 0; return direction === 'asc' ? result : -result; });
+    const confidenceValue = (job) => { const value = Number(job.confidence?.overall ?? job.confidence ?? 0); return Math.max(0, Math.min(100, value <= 1 ? Math.round(value * 100) : Math.round(value))); };
+    const setNotice = (message, kind = '') => { $('notice').textContent = message; $('notice').dataset.kind = kind; };
+    const setBusy = (id, busy, label) => { const button = $(id); button.disabled = busy; button.setAttribute('aria-busy', String(busy)); if (label) button.textContent = label; };
+    const responseState = (record) => { if (['interview', 'rejected', 'bounced', 'replied'].includes(record.status)) return record.status; if (record.lastInboundAt) return 'replied'; return 'awaiting'; };
+    const statePill = (state) => `<span class="pill ${state === 'interview' ? 'mint' : state === 'rejected' || state === 'bounced' ? 'rose' : state === 'awaiting' ? 'amber' : 'blue'}">${escapeHtml(state === 'awaiting' ? 'No reply yet' : state === 'bounced' ? 'Delivery failed' : state)}</span>`;
+    const tags = (values) => `<div class="tags">${(values || []).slice(0, 4).map((value) => `<span class="tag">${escapeHtml(value)}</span>`).join('')}${(values || []).length > 4 ? `<span class="tag">+${values.length - 4}</span>` : ''}</div>`;
+
+    function renderCards(summary, outreachSummary) {
+      const noReply = outreachData.filter((x) => responseState(x) === 'awaiting').length;
+      const interviews = outreachData.filter((x) => responseState(x) === 'interview').length;
+      const confidence = jobData.filter((x) => x.isJobPost).map(confidenceValue);
+      const average = confidence.length ? Math.round(confidence.reduce((a, b) => a + b, 0) / confidence.length) + '%' : '—';
+      $('cards').innerHTML = [
+        ['Job posts', summary.jobPosts || 0, `${summary.total || 0} analyzed records`],
+        ['Contacts', contactData.length, `${summary.withContacts || 0} jobs have contact signals`],
+        ['Awaiting reply', noReply, 'Outreach still open'],
+        ['Interviews', interviews, 'Active conversation signals'],
+        ['Model confidence', average, `${outreachSummary.due || 0} follow-ups due`],
+      ].map(([label, value, meta]) => `<article class="card"><span class="card-label">${escapeHtml(label)}</span><strong class="card-value">${escapeHtml(value)}</strong><span class="card-meta">${escapeHtml(meta)}</span></article>`).join('');
+    }
+
+    function renderJobs() {
+      const query = $('jobQ').value.trim().toLowerCase(); const type = $('jobType').value; const onlyJobs = $('jobOnly').checked;
+      const filtered = jobData.filter((job) => (!type || job.postType === type) && (!onlyJobs || job.isJobPost) && (!query || JSON.stringify(job).toLowerCase().includes(query)));
+      const ordered = sortData(filtered, $('jobSort').value, $('jobDirection').value); const page = pageWindow(ordered, jobPage, Number($('jobPageSize').value)); jobPage = page.page;
+      $('jobRows').innerHTML = page.items.length ? page.items.map((job) => { const score = confidenceValue(job); const contacts = (job.contacts || []).map((contact) => contact.email || contact.phone || contact.url).filter(Boolean); const link = job.sourceUrl && /^https?:\/\//i.test(job.sourceUrl) ? `<a href="${escapeHtml(job.sourceUrl)}" target="_blank" rel="noopener">Open source</a>` : '—'; return `<tr><td><button class="row-link job-open" data-job-id="${escapeHtml(job.id)}">${escapeHtml(job.role || 'Unresolved role')}</button><small>${escapeHtml(job.company || 'Company not resolved')}</small><small>${statePill(job.postType || 'unknown')}</small></td><td>${contacts.length ? contacts.slice(0, 2).map((value) => `<small>${escapeHtml(value)}</small>`).join('') : '<small>No contact signal</small>'}</td><td>${tags([...(job.requiredSkills || []).map((skill) => `Required: ${skill}`), ...(job.preferredSkills || []).map((skill) => `Preferred: ${skill}`)])}</td><td><strong>${escapeHtml(shortDate(job.postedAt))}</strong><small>${escapeHtml(job.postedAtText || 'Timestamp unavailable')}</small></td><td><div class="confidence"><span>${score ? `${score}%` : '—'}</span><span class="confidence-bar"><i style="width:${score}%"></i></span></div><small>${escapeHtml(job.analysisStatus || 'analyzed')}</small></td><td>${link}</td></tr>`; }).join('') : '<tr><td class="empty" colspan="6">No job records match these filters.</td></tr>';
+      $('jobPageInfo').textContent = `Showing ${page.start}–${page.end} of ${filtered.length}`; $('jobPrev').disabled = page.page <= 1; $('jobNext').disabled = page.page >= page.pages; $('jobsCount').textContent = `(${filtered.length})`;
+    }
+
+    function renderOutreach() {
+      const query = $('q').value.trim().toLowerCase(); const status = $('status').value;
+      const filtered = outreachData.filter((record) => (!status || (status === 'sent' ? ['sent', 'followed_up'].includes(record.status) : responseState(record) === status)) && (!dueOnly || (record.nextFollowUpAt && record.nextFollowUpAt.slice(0, 10) <= new Date().toISOString().slice(0, 10) && !['closed', 'rejected'].includes(record.status))) && (!query || JSON.stringify(record).toLowerCase().includes(query)));
+      const ordered = sortData(filtered, $('outreachSort').value, $('outreachDirection').value); const page = pageWindow(ordered, outreachPage, Number($('outreachPageSize').value)); outreachPage = page.page;
+      $('rows').innerHTML = page.items.length ? page.items.map((record) => { const event = (record.events || []).slice().sort((a, b) => String(b.at).localeCompare(String(a.at)))[0]; const state = responseState(record); const link = record.interviewUrl || ((record.events || []).find((eventItem) => eventItem.interviewUrl) || {}).interviewUrl; const linkHtml = link && /^https?:\/\//i.test(link) ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener">Open interview link</a>` : '—'; return `<tr><td><strong>${escapeHtml(record.name || 'Unnamed contact')}</strong><small>${escapeHtml(record.email)}</small></td><td>${escapeHtml(record.role || 'Unresolved role')}<small>${escapeHtml(record.company || 'Company not resolved')}</small></td><td>${statePill(state)}</td><td>${event ? `<strong>${escapeHtml(event.subject || event.type)}</strong><small>${escapeHtml(formatDate(event.at))}</small>` : '—'}</td><td>${linkHtml}</td><td class="${record.nextFollowUpAt && record.nextFollowUpAt.slice(0, 10) <= new Date().toISOString().slice(0, 10) ? 'due' : ''}">${escapeHtml(record.nextFollowUpAt ? formatDate(record.nextFollowUpAt) : '—')}</td></tr>`; }).join('') : '<tr><td class="empty" colspan="6">No outreach records match these filters.</td></tr>';
+      $('outreachPageInfo').textContent = `Showing ${page.start}–${page.end} of ${filtered.length}`; $('outreachPrev').disabled = page.page <= 1; $('outreachNext').disabled = page.page >= page.pages; $('outreachCount').textContent = `(${filtered.length})`;
+    }
+
+    function renderContacts() {
+      const query = $('contactQ').value.trim().toLowerCase(); const type = $('contactType').value; const validity = $('contactValidity').value;
+      const filtered = contactData.filter((contact) => (!type || contact.type === type) && (!validity || contact.validity === validity) && (!query || JSON.stringify(contact).toLowerCase().includes(query)));
+      const ordered = sortData(filtered, $('contactSort').value, $('contactDirection').value); const page = pageWindow(ordered, contactPage, Number($('contactPageSize').value)); contactPage = page.page;
+      $('contactRows').innerHTML = page.items.length ? page.items.map((contact) => { const value = contact.email || contact.phone || contact.url || '—'; const source = (contact.sources || [])[0] || ''; return `<tr><td><strong>${escapeHtml(value)}</strong><small>${escapeHtml(contact.name || 'Name unresolved')}</small></td><td><span class="pill blue">${escapeHtml(contact.type || 'unknown')}</span></td><td><strong>${escapeHtml(contact.company || 'Company unresolved')}</strong><small>${escapeHtml(contact.domain || 'Domain unavailable')}</small></td><td><strong>${escapeHtml(contact.pageTitle || 'Untitled source')}</strong><small>${escapeHtml(source)}</small></td><td><span class="pill ${contact.validity === 'ok' ? 'mint' : contact.validity === 'invalid' ? 'rose' : 'amber'}">${escapeHtml(contact.validity || 'unknown')}</span></td><td>${escapeHtml((contact.jobPostIds || []).length ? `${contact.jobPostIds.length} linked job${contact.jobPostIds.length === 1 ? '' : 's'}` : '—')}</td></tr>`; }).join('') : '<tr><td class="empty" colspan="6">No contacts match these filters. Enable bridge sync in the extension to populate this table.</td></tr>';
+      $('contactPageInfo').textContent = `Showing ${page.start}–${page.end} of ${filtered.length}`; $('contactPrev').disabled = page.page <= 1; $('contactNext').disabled = page.page >= page.pages; $('contactsCount').textContent = `(${filtered.length})`;
+    }
+
+    function render() { renderJobs(); renderOutreach(); renderContacts(); }
+    function showJob(job) { if (!job) return; $('jobDialogTitle').textContent = job.role || 'Unresolved role'; $('jobDialogSub').textContent = [job.company, job.location, job.workMode].filter(Boolean).join(' · ') || 'Company and location not resolved'; const evidence = (job.evidence || []).map((item) => `<p class="evidence"><strong>${escapeHtml(item.field || 'Evidence')}:</strong> ${escapeHtml(item.text || '')}</p>`).join('') || '<p class="hero-copy">No evidence snippets were returned.</p>'; $('jobDialogBody').innerHTML = `<div class="dialog-section"><h3>Classification</h3><p>${statePill(job.postType || 'unknown')} ${job.isJobPost ? '<span class="pill mint">Job post</span>' : '<span class="pill">Not classified as a job</span>'} <span class="pill">${confidenceValue(job)}% confidence</span></p></div><div class="dialog-section"><h3>Requirements</h3><p><strong>Experience:</strong> ${escapeHtml(job.experienceMinYears != null ? `${job.experienceMinYears}+ years${job.experienceMaxYears != null ? ` to ${job.experienceMaxYears} years` : ''}` : 'Not resolved')}</p><p><strong>Required skills:</strong> ${escapeHtml((job.requiredSkills || []).join(', ') || 'Not resolved')}</p><p><strong>Preferred skills:</strong> ${escapeHtml((job.preferredSkills || []).join(', ') || 'Not resolved')}</p><p><strong>Employment:</strong> ${escapeHtml([job.employmentType, job.salary].filter(Boolean).join(' · ') || 'Not resolved')}</p></div><div class="dialog-section"><h3>Linked contacts</h3><p>${escapeHtml((job.contacts || []).map((contact) => contact.email || contact.phone || contact.url).filter(Boolean).join(', ') || 'No contact signal')}</p></div><div class="dialog-section"><h3>Evidence</h3>${evidence}</div><div class="dialog-section"><h3>Source</h3><p>${escapeHtml(formatDate(job.postedAt))} · ${job.sourceUrl && /^https?:\/\//i.test(job.sourceUrl) ? `<a href="${escapeHtml(job.sourceUrl)}" target="_blank" rel="noopener">Open original post</a>` : 'Source URL unavailable'}</p></div>`; $('jobDialogBackdrop').hidden = false; $('closeJobDialog').focus(); }
+    function closeJob() { $('jobDialogBackdrop').hidden = true; }
+    async function fetchJson(path, options) { const response = await fetch(path, Object.assign({ cache: 'no-store' }, options || {})); if (!response.ok) throw new Error(`${path} returned ${response.status}`); return response.json(); }
+    async function gmailStatus() { try { const status = await fetchJson('/auth/gmail/status'); const connected = Boolean(status.connected); $('gmailStatus').dataset.state = connected ? 'connected' : status.configured ? 'ready' : 'error'; $('gmailStatus').innerHTML = `<span class="status-dot" aria-hidden="true"></span><span>${escapeHtml(connected ? `Gmail connected: ${status.email || 'account'}${status.lastSyncAt ? ` · Last sync ${status.lastSyncAt}` : ''}` : status.configured ? 'Gmail is ready to connect.' : 'Gmail OAuth is not configured.')}</span>`; $('connectGmail').textContent = connected ? 'Reconnect Gmail' : 'Connect Gmail'; $('syncGmail').disabled = !connected; $('disconnectGmail').disabled = !connected; } catch { $('gmailStatus').dataset.state = 'error'; $('gmailStatus').innerHTML = '<span class="status-dot" aria-hidden="true"></span><span>Gmail status unavailable.</span>'; $('syncGmail').disabled = true; $('disconnectGmail').disabled = true; } }
+    async function load() { setNotice('Refreshing local records…'); try { const [outreachSummary, outreach, contacts, jobs, jobsSummary] = await Promise.all([fetchJson('/outreach/summary'), fetchJson('/outreach'), fetchJson('/contacts'), fetchJson('/jobs'), fetchJson('/jobs/summary')]); outreachData = outreach; contactData = contacts; jobData = jobs; renderCards(jobsSummary, outreachSummary); render(); setNotice(`Updated ${new Date().toLocaleTimeString([], { timeStyle: 'short' })}`); } catch (error) { setNotice(`Unable to load dashboard data: ${error.message}`, 'error'); } await gmailStatus(); }
+    function exportFile(name, data, type) { const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([data], { type })); link.download = name; link.click(); URL.revokeObjectURL(link.href); }
+    function activateTab(tab) { ['jobs', 'outreach', 'contacts'].forEach((name) => { const active = name === tab; $(`${name}Tab`).setAttribute('aria-selected', String(active)); $(`${name}Panel`).hidden = !active; }); }
+
+    $('refresh').onclick = load;
+    $('jobsTab').onclick = () => activateTab('jobs'); $('outreachTab').onclick = () => activateTab('outreach'); $('contactsTab').onclick = () => activateTab('contacts');
+    $('connectGmail').onclick = () => { setBusy('connectGmail', true, 'Opening Gmail…'); window.location.href = '/auth/gmail/start'; };
+    $('syncGmail').onclick = async () => { setBusy('syncGmail', true, 'Syncing…'); try { await fetchJson('/outreach/sync', { method: 'POST' }); await load(); } catch (error) { setNotice(error.message, 'error'); } finally { setBusy('syncGmail', false, 'Sync now'); } };
+    $('disconnectGmail').onclick = async () => { setBusy('disconnectGmail', true, 'Disconnecting…'); try { await fetchJson('/auth/gmail/disconnect', { method: 'POST' }); await load(); } catch (error) { setNotice(error.message, 'error'); } finally { setBusy('disconnectGmail', false, 'Disconnect'); } };
+    $('jobRows').onclick = (event) => { const button = event.target.closest('.job-open'); if (button) showJob(jobData.find((job) => job.id === button.dataset.jobId)); };
+    $('closeJobDialog').onclick = closeJob; $('jobDialogBackdrop').onclick = (event) => { if (event.target === $('jobDialogBackdrop')) closeJob(); }; document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !$('jobDialogBackdrop').hidden) closeJob(); });
+    $('exportJobs').onclick = () => exportFile('job-posts.json', JSON.stringify(jobData, null, 2), 'application/json'); $('exportContacts').onclick = () => exportFile('contacts.csv', contactData.map((contact) => Object.values({ type: contact.type || '', email: contact.email || '', phone: contact.phone || '', name: contact.name || '', company: contact.company || '', domain: contact.domain || '', source: (contact.sources || [])[0] || '', validity: contact.validity || '' }).map((value) => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\n'), 'text/csv');
+    $('due').onclick = () => { dueOnly = !dueOnly; $('due').textContent = dueOnly ? 'All applications' : 'Due follow-ups'; outreachPage = 1; renderOutreach(); };
+    const resetPage = (pageName) => { if (pageName === 'jobPage') jobPage = 1; if (pageName === 'outreachPage') outreachPage = 1; if (pageName === 'contactPage') contactPage = 1; };
+    [['jobQ', 'jobPage', renderJobs], ['jobType', 'jobPage', renderJobs], ['jobOnly', 'jobPage', renderJobs], ['jobSort', 'jobPage', renderJobs], ['jobDirection', 'jobPage', renderJobs], ['jobPageSize', 'jobPage', renderJobs], ['q', 'outreachPage', renderOutreach], ['status', 'outreachPage', renderOutreach], ['outreachSort', 'outreachPage', renderOutreach], ['outreachDirection', 'outreachPage', renderOutreach], ['outreachPageSize', 'outreachPage', renderOutreach], ['contactQ', 'contactPage', renderContacts], ['contactType', 'contactPage', renderContacts], ['contactValidity', 'contactPage', renderContacts], ['contactSort', 'contactPage', renderContacts], ['contactDirection', 'contactPage', renderContacts], ['contactPageSize', 'contactPage', renderContacts]].forEach(([id, pageName, renderFn]) => { const element = $(id); element.addEventListener(element.type === 'text' || element.type === 'search' ? 'input' : 'change', () => { resetPage(pageName); renderFn(); }); });
+    [['jobPrev', 'jobPage', -1, renderJobs], ['jobNext', 'jobPage', 1, renderJobs], ['outreachPrev', 'outreachPage', -1, renderOutreach], ['outreachNext', 'outreachPage', 1, renderOutreach], ['contactPrev', 'contactPage', -1, renderContacts], ['contactNext', 'contactPage', 1, renderContacts]].forEach(([id, pageName, delta, renderFn]) => { $(id).onclick = () => { if (pageName === 'jobPage') jobPage += delta; if (pageName === 'outreachPage') outreachPage += delta; if (pageName === 'contactPage') contactPage += delta; renderFn(); }; });
+    load(); setInterval(load, 30000); setInterval(gmailStatus, 5000);
   </script>
-</body></html>
+</body>
+</html>

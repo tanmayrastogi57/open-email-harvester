@@ -22,12 +22,13 @@ Scan a page to pull out emails (obfuscated ones too), phone numbers, social/prof
 - **Validity hints that work offline:** each email is checked for syntax, matched against a disposable-domain list and flagged if it's a role account (`info@`, `support@` and so on). These checks make no network calls.
 - **Manage your list:** duplicates are merged automatically. You can add tags and notes, search everything (or type `#tag` to filter by tag), filter by type and group by domain.
 - **Export/import** as CSV or JSON, or **clear** everything.
-- **Optional sync** to the local bridge. It's off by default and only accepts localhost URLs.
+- **Optional sync** to the local bridge. It defaults to localhost-only sync for the local job-analysis workflow and can be turned off in Settings.
+- **LinkedIn feed mode** scans posts one at a time within a date window, keeps post-level job metadata, and uses bounded scrolling instead of sending the whole feed to a model.
 
 ## Repository layout
 ```
 extension/   MV3 extension (popup, options, background, content, src/ shared logic)
-server/      mcp.js (MCP stdio server), bridge.js (REST), host.js (lifecycle), openapi.yaml, db.js
+server/      mcp.js (MCP stdio server), bridge.js (REST), host.js (lifecycle), openapi.yaml, db.js, jobs.js, model.js
 scripts/     Windows auto-start installer and packaging helpers
 skills/      AI skills for the full extension and the outreach CRM
 test/        node:test unit tests
@@ -77,7 +78,7 @@ You'll need Node 18 or newer. Clone the repo; the server has no runtime dependen
 ```bash
 git clone https://github.com/tanmayrastogi57/open-email-harvester && cd open-email-harvester
 ```
-By default, data is stored in `~/.open-email-harvester/contacts.json`. To change that, set `OEH_DATA`.
+By default, data is stored in `~/.open-email-harvester/contacts.json`, `jobs.json`, and `outreach.json`. Set `OEH_DATA`, `OEH_JOBS_DATA`, or `OEH_OUTREACH_DATA` to change those locations.
 
 ### MCP tools
 | Tool | What it does |
@@ -91,6 +92,9 @@ By default, data is stored in `~/.open-email-harvester/contacts.json`. To change
 | `validate_email` | Offline validity hint |
 | `list_domains` | Number of contacts per domain |
 | `export_contacts` | Export as CSV or JSON |
+| `list_job_posts` / `search_job_posts` | Search locally analyzed job posts and linked contacts |
+| `job_summary` | Counts of analyzed job posts |
+| `export_job_posts` | Export analyzed job posts as JSON |
 
 ### Claude Desktop
 Edit `claude_desktop_config.json`. It's in `~/Library/Application Support/Claude/` on macOS and `%APPDATA%\Claude\` on Windows:
@@ -165,12 +169,40 @@ GET    /domains
 GET    /export?format=csv|json
 POST   /extract                  body: {text, html, url, title, links[], save}
 GET    /validate?email=
+GET    /jobs?query=&postType=&isJobPost=
+POST   /jobs                     store analyzed job posts
+POST   /jobs/analyze             analyze one post with the configured local model
+GET    /jobs/summary
+GET    /jobs/export?query=&postType=
 ```
 Example:
 ```bash
 curl -s -X POST localhost:8765/extract -H 'content-type: application/json' \
   -d '{"text":"jane [at] example [dot] com, +1 555 010 0199","save":true}'
 ```
+
+### Local job-post analysis
+
+Open LinkedIn in its latest-first view, open the extension popup, choose a date window, and click **Scan feed posts**. The extension captures one visible post at a time, scrolls with bounded limits, and sends only each post's visible text to the localhost bridge when **Analyze scanned LinkedIn posts with the local model** is enabled in Settings. Sponsored posts, reposts, and relevant comments are retained with a `postType`; sidebar content is not treated as a post.
+
+The bridge calls an OpenAI-compatible local endpoint. Ollama is the simplest option:
+
+```powershell
+ollama pull qwen3:0.6b
+$env:OEH_MODEL = 'qwen3:0.6b'
+$env:OEH_MODEL_URL = 'http://127.0.0.1:11434/api/chat'
+node server/bridge.js
+```
+
+The default uses Ollama's native JSON endpoint with Qwen3 thinking disabled; this is substantially faster on CPU-only machines. The extension first applies a cheap job-opportunity heuristic, still extracts contacts from every post, and only sends likely job posts to the model. Previously analyzed posts are reused on later scans.
+
+For a stronger local machine, use a larger model instead:
+
+```powershell
+$env:OEH_MODEL = 'qwen3:1.7b'
+```
+
+The model must return structured JSON. Unknown fields are stored as `null` or empty arrays, and extracted evidence snippets and confidence values are stored with the job record. The model sees post text transiently; the local database stores normalized job metadata, source identifiers, evidence, and contact metadata rather than the full page.
 
 ## Development
 ```bash

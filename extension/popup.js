@@ -3,7 +3,11 @@ const api = globalThis.browser || globalThis.chrome;
 const $ = (id) => document.getElementById(id);
 let contacts = [];
 
-async function load() { contacts = (await api.storage.local.get('contacts')).contacts || []; render(); }
+api.runtime.onMessage.addListener((msg) => {
+  if (msg?.type === 'scanProgress') $('status').textContent = `Analyzing post ${msg.current}/${msg.total}…`;
+});
+
+async function load() { const data = await api.storage.local.get(['contacts', 'jobPosts']); contacts = data.contacts || []; $('jobCount').textContent = ` · ${((data.jobPosts || []).length)} job posts`; render(); }
 async function save() { await api.storage.local.set({ contacts }); render(); }
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -45,6 +49,16 @@ $('scan').onclick = async () => {
   const r = await api.runtime.sendMessage({ type: 'scan', tabId: tab.id });
   $('status').textContent = r && r.error ? r.error : `+${r.added} new (${r.scan.emails} emails, ${r.scan.phones} phones, ${r.scan.socials} links)${r.sync && r.sync.synced ? ' · synced to dashboard' : ' · saved locally; enable bridge sync in Settings'}`;
   load();
+};
+$('scanFeed').onclick = async () => {
+  $('status').textContent = 'Reading LinkedIn posts…';
+  $('scanFeed').disabled = true;
+  try {
+    const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+    const r = await api.runtime.sendMessage({ type: 'scanFeed', tabId: tab.id, options: { days: Number($('feedDays').value) } });
+    $('status').textContent = r && r.error ? r.error : `${r.analyzed} posts captured · ${r.modelAnalyzed || 0} model analyzed${r.modelCached ? ` · ${r.modelCached} cached` : ''} · ${r.jobPosts} jobs · ${r.contactsAdded} new contacts${r.errors ? ` · ${r.errors} model errors` : ''}`;
+    await load();
+  } catch (e) { $('status').textContent = String(e.message || e); } finally { $('scanFeed').disabled = false; }
 };
 $('q').oninput = render; $('type').onchange = render; $('group').onchange = render;
 $('csv').onclick = () => download('contacts.csv', OEHStore.toCSV(contacts), 'text/csv');
