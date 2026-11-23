@@ -33,7 +33,9 @@ document.getElementById('save').onclick = async () => {
   const msg = document.getElementById('msg');
   if (!/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/?$/.test(s.bridgeUrl)) { msg.textContent = 'Bridge URL must be localhost.'; return; }
   if (s.autoScan) s.autoScan = await api.permissions.request({ origins: ['<all_urls>'] });
-  else await api.permissions.remove({ origins: ['<all_urls>'] }).catch(() => {});
+  else if (await api.permissions.contains({ origins: ['<all_urls>'] })) {
+    await api.permissions.remove({ origins: ['<all_urls>'] }).catch(() => {});
+  }
   await api.storage.local.set({ settings: s });
   msg.textContent = s.autoScan || !document.getElementById('autoScan').checked ? 'Saved.' : 'Saved (auto-scan permission denied).';
   await gmailStatus();

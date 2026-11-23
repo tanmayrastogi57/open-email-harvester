@@ -26,6 +26,10 @@ module.exports = {
   FILE,
   list: (q) => S.filter(load(), q),
   add(items) { const r = S.merge(load(), normalizeIncoming(items)); save(r.list); return { added: r.added, total: r.list.length }; },
+  reconcileJobLinks(jobs, aliases) {
+    const contacts = load();
+    if (S.reconcileJobLinks(contacts, jobs, aliases)) save(contacts);
+  },
   tag(id, tags, notes) {
     const list = load(); const c = list.find((x) => x.id === String(id).toLowerCase());
     if (!c) return null;

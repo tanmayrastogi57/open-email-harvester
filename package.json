@@ -10,12 +10,13 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "lint": "eslint .",
-    "lint:ext": "web-ext lint --source-dir extension",
+    "build:firefox": "python scripts/package.py --firefox-only",
+    "lint:ext": "npm run build:firefox && web-ext lint --source-dir dist/firefox",
     "mcp": "node server/mcp.js",
     "bridge": "node server/bridge.js",
     "autostart:install": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-autostart.ps1",
     "autostart:uninstall": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-autostart.ps1 -Uninstall",
-    "package": "bash scripts/package.sh"
+    "package": "python scripts/package.py"
   },
   "engines": {
     "node": ">=18"

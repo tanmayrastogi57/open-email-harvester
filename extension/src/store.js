@@ -36,6 +36,35 @@
     ];
   }
 
+  // A fresh capture owns only the links to that specific post. Keep the contact
+  // itself, its notes, and associations with every other source.
+  function reconcileJobLinks(contacts, jobs, aliases) {
+    const observed = new Map();
+    for (const job of jobs) {
+      if (job?.captureHash && Array.isArray(job.contacts)) observed.set(job.id, new Set(job.contacts.map(key)));
+    }
+    let changed = false;
+    for (const contact of contacts) {
+      const value = key(contact);
+      const keep = (id) => !observed.has(id) || observed.get(id).has(value);
+      const links = contact.jobPostIds || [];
+      const remaining = [...new Set(links.map((id) => aliases?.get(id) || id).filter(keep))];
+      if (remaining.length !== links.length || remaining.some((id, i) => id !== links[i])) {
+        contact.jobPostIds = remaining;
+        changed = true;
+      }
+      if (aliases?.has(contact.sourcePostId)) {
+        contact.sourcePostId = aliases.get(contact.sourcePostId);
+        changed = true;
+      }
+      if (contact.sourcePostId && !keep(contact.sourcePostId)) {
+        contact.sourcePostId = remaining[0] || null;
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
   function filter(list, q) {
     const opts = q || {};
     const s = (opts.query || '').toLowerCase();
@@ -79,7 +108,7 @@
     });
   }
 
-  const api = { merge, fromScan, filter, groupByDomain, toCSV, parseCSV, key };
+  const api = { merge, fromScan, reconcileJobLinks, filter, groupByDomain, toCSV, parseCSV, key };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.OEHStore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

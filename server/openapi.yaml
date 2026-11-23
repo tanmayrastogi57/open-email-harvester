@@ -36,6 +36,10 @@ components:
       required: [email]
       properties:
         id: { type: string }
+        applicationId: { type: string, description: Stable identifier for this application }
+        jobPostId: { type: string }
+        threadId: { type: string }
+        messageId: { type: string }
         email: { type: string }
         name: { type: string }
         company: { type: string }
@@ -51,6 +55,7 @@ components:
       properties:
         id: { type: string }
         postId: { type: string }
+        parentPostId: { type: string, nullable: true, description: Parent post identity for a comment when known }
         sourceUrl: { type: string }
         source: { type: string }
         postType: { type: string, enum: [original, repost, sponsored, comment, unknown] }
@@ -166,10 +171,17 @@ paths:
     post:
       operationId: recordOutreachEvent
       summary: Record a sent, reply, follow-up, or other outreach event
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email, type], properties: { email: { type: string }, type: { type: string }, at: { type: string, format: date-time }, messageId: { type: string }, threadId: { type: string }, subject: { type: string }, note: { type: string } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [type], anyOf: [{ required: [email] }, { required: [applicationId] }], properties: { email: { type: string }, applicationId: { type: string }, type: { type: string }, at: { type: string, format: date-time }, messageId: { type: string }, threadId: { type: string }, subject: { type: string }, note: { type: string } } } } } }
       responses: { '200': { description: Updated outreach record } }
   /outreach/export:
     get: { operationId: exportOutreach, summary: Export outreach records as JSON, responses: { '200': { description: JSON export } } }
+  /outreach/{email}:
+    patch:
+      operationId: setOutreachFollowup
+      summary: Update a follow-up. Supply applicationId when the recipient has multiple applications.
+      parameters: [{ name: email, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { applicationId: { type: string }, nextFollowUpAt: { type: string, nullable: true }, note: { type: string } } } } } }
+      responses: { '200': { description: Updated application }, '400': { description: Ambiguous application }, '404': { description: Application missing } }
   /outreach/sync:
     post: { operationId: syncGmailOutreach, summary: Sync Gmail metadata directly into outreach records, responses: { '200': { description: Sync result } } }
   /auth/gmail/status:

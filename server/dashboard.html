@@ -57,6 +57,16 @@
     .model-card strong { display: block; margin: 6px 0 3px; font-size: 17px; }
     .model-card p { margin: 0; color: var(--muted); font-size: 12px; }
     .model-label { color: var(--mint); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    .model-card { overflow-wrap: anywhere; }
+    .model-card summary { cursor: pointer; color: #b7c6ff; padding: 8px 0; }
+    .model-card fieldset { display: grid; gap: 8px; border: 0; padding: 0; margin: 10px 0 0; min-width: 0; }
+    .model-card input, .model-card select { width: 100%; }
+    .model-card label { color: var(--muted); font-size: 12px; }
+    .model-card .inline-actions { margin-top: 10px; }
+    .model-card [role="status"]:not(:empty) { margin-top: 8px; }
+    .model-card [data-state="error"] { color: var(--rose); }
+    .model-card [data-state="ok"] { color: var(--mint); }
+    .model-card button:disabled { opacity: .55; cursor: wait; }
     .cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 24px 0 32px; }
     .card { min-height: 112px; padding: 16px; background: rgba(16, 24, 39, .9); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .12); }
     .card-label { color: var(--muted); font-size: 12px; }
@@ -128,7 +138,25 @@
 
     <section class="hero" aria-labelledby="pageTitle">
       <div><p class="eyebrow">Local intelligence workspace</p><h1 id="pageTitle">Your hiring signal, organized.</h1><p class="hero-copy">Review analyzed job posts, recruiter contacts, and outreach activity from one private local dashboard. Every job signal keeps its source, evidence, and confidence.</p></div>
-      <aside class="model-card"><span class="model-label">Analysis boundary</span><strong>Local model → local bridge</strong><p>Connected AIs can search saved intelligence through MCP or REST. Collection and enrichment stay on this machine.</p></aside>
+      <aside class="model-card" aria-label="Analysis model">
+        <span class="model-label">Active analysis model</span>
+        <strong id="activeModel">Loading…</strong><p id="activeEndpoint"></p>
+        <div class="inline-actions"><button type="button" id="modelHealth" disabled>Check model health</button></div>
+        <p id="healthResult" role="status"></p>
+        <details id="modelEditor">
+          <summary>Model settings</summary>
+          <form id="modelForm"><fieldset id="modelFields" disabled>
+            <label for="modelEndpoint">Server URL (host and port)</label>
+            <input id="modelEndpoint" type="url" placeholder="http://192.168.1.10:11434" required>
+            <button type="button" id="listModels">Load available models</button>
+            <label for="modelChoice">Model</label><select id="modelChoice"></select>
+            <label for="modelName" id="modelNameLabel" hidden>Model name</label>
+            <input id="modelName" type="text" placeholder="qwen3:4b" maxlength="256" hidden>
+            <button class="primary" type="submit">Save model settings</button>
+          </fieldset></form>
+          <p id="modelFeedback" role="status"></p>
+        </details>
+      </aside>
     </section>
 
     <section class="cards" id="cards" aria-label="Workspace summary"></section>
@@ -148,7 +176,7 @@
 
     <section class="panel" id="outreachPanel" role="tabpanel" aria-labelledby="outreachTab" hidden>
       <div class="panel-header"><div><h2>Outreach pipeline</h2><p>Track replies, interviews, bounces, and follow-ups without leaving your machine.</p></div></div>
-      <div class="toolbar" aria-label="Outreach filters"><input class="grow" id="q" aria-label="Search outreach" placeholder="Search person, email, company, role…"><select id="status" aria-label="Filter by response"><option value="">All responses</option><option value="awaiting">No reply yet</option><option value="replied">Replied</option><option value="interview">Interview</option><option value="rejected">Rejected</option><option value="bounced">Delivery failed</option><option value="sent">Sent / followed up</option></select><button class="secondary" id="due" type="button">Due follow-ups</button><select id="outreachSort" aria-label="Sort outreach"><option value="updatedAt">Sort: recent activity</option><option value="company">Sort: company</option><option value="role">Sort: role</option><option value="status">Sort: status</option></select><select id="outreachDirection" aria-label="Outreach sort direction"><option value="desc">Descending</option><option value="asc">Ascending</option></select><label>Rows <select id="outreachPageSize" aria-label="Outreach rows per page"><option>10</option><option selected>25</option><option>50</option></select></label></div>
+      <div class="toolbar" aria-label="Outreach filters"><input class="grow" id="q" aria-label="Search outreach" placeholder="Search person, email, company, role…"><select id="status" aria-label="Filter by response"><option value="">All responses</option><option value="new">New</option><option value="closed">Closed</option><option value="awaiting">No reply yet</option><option value="replied">Replied</option><option value="interview">Interview</option><option value="rejected">Rejected</option><option value="bounced">Delivery failed</option><option value="sent">Sent / followed up</option></select><button class="secondary" id="due" type="button">Due follow-ups</button><select id="outreachSort" aria-label="Sort outreach"><option value="updatedAt">Sort: recent activity</option><option value="company">Sort: company</option><option value="role">Sort: role</option><option value="status">Sort: status</option></select><select id="outreachDirection" aria-label="Outreach sort direction"><option value="desc">Descending</option><option value="asc">Ascending</option></select><label>Rows <select id="outreachPageSize" aria-label="Outreach rows per page"><option>10</option><option selected>25</option><option>50</option></select></label></div>
       <div class="table-wrap"><table><thead><tr><th>Contact</th><th>Role / company</th><th>State</th><th>Last email</th><th>Interview link</th><th>Next follow-up</th></tr></thead><tbody id="rows"></tbody></table></div><div class="pagination"><span id="outreachPageInfo" aria-live="polite"></span><button class="secondary" id="outreachPrev" type="button">Previous</button><button class="secondary" id="outreachNext" type="button">Next</button></div>
     </section>
 
@@ -174,7 +202,7 @@
     const confidenceValue = (job) => { const value = Number(job.confidence?.overall ?? job.confidence ?? 0); return Math.max(0, Math.min(100, value <= 1 ? Math.round(value * 100) : Math.round(value))); };
     const setNotice = (message, kind = '') => { $('notice').textContent = message; $('notice').dataset.kind = kind; };
     const setBusy = (id, busy, label) => { const button = $(id); button.disabled = busy; button.setAttribute('aria-busy', String(busy)); if (label) button.textContent = label; };
-    const responseState = (record) => { if (['interview', 'rejected', 'bounced', 'replied'].includes(record.status)) return record.status; if (record.lastInboundAt) return 'replied'; return 'awaiting'; };
+    const responseState = (record) => { if (['new', 'closed', 'interview', 'rejected', 'bounced', 'replied'].includes(record.status)) return record.status; if (record.lastInboundAt) return 'replied'; return 'awaiting'; };
     const statePill = (state) => `<span class="pill ${state === 'interview' ? 'mint' : state === 'rejected' || state === 'bounced' ? 'rose' : state === 'awaiting' ? 'amber' : 'blue'}">${escapeHtml(state === 'awaiting' ? 'No reply yet' : state === 'bounced' ? 'Delivery failed' : state)}</span>`;
     const tags = (values) => `<div class="tags">${(values || []).slice(0, 4).map((value) => `<span class="tag">${escapeHtml(value)}</span>`).join('')}${(values || []).length > 4 ? `<span class="tag">+${values.length - 4}</span>` : ''}</div>`;
 
@@ -204,7 +232,7 @@
       const query = $('q').value.trim().toLowerCase(); const status = $('status').value;
       const filtered = outreachData.filter((record) => (!status || (status === 'sent' ? ['sent', 'followed_up'].includes(record.status) : responseState(record) === status)) && (!dueOnly || (record.nextFollowUpAt && record.nextFollowUpAt.slice(0, 10) <= new Date().toISOString().slice(0, 10) && !['closed', 'rejected'].includes(record.status))) && (!query || JSON.stringify(record).toLowerCase().includes(query)));
       const ordered = sortData(filtered, $('outreachSort').value, $('outreachDirection').value); const page = pageWindow(ordered, outreachPage, Number($('outreachPageSize').value)); outreachPage = page.page;
-      $('rows').innerHTML = page.items.length ? page.items.map((record) => { const event = (record.events || []).slice().sort((a, b) => String(b.at).localeCompare(String(a.at)))[0]; const state = responseState(record); const link = record.interviewUrl || ((record.events || []).find((eventItem) => eventItem.interviewUrl) || {}).interviewUrl; const linkHtml = link && /^https?:\/\//i.test(link) ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener">Open interview link</a>` : '—'; return `<tr><td><strong>${escapeHtml(record.name || 'Unnamed contact')}</strong><small>${escapeHtml(record.email)}</small></td><td>${escapeHtml(record.role || 'Unresolved role')}<small>${escapeHtml(record.company || 'Company not resolved')}</small></td><td>${statePill(state)}</td><td>${event ? `<strong>${escapeHtml(event.subject || event.type)}</strong><small>${escapeHtml(formatDate(event.at))}</small>` : '—'}</td><td>${linkHtml}</td><td class="${record.nextFollowUpAt && record.nextFollowUpAt.slice(0, 10) <= new Date().toISOString().slice(0, 10) ? 'due' : ''}">${escapeHtml(record.nextFollowUpAt ? formatDate(record.nextFollowUpAt) : '—')}</td></tr>`; }).join('') : '<tr><td class="empty" colspan="6">No outreach records match these filters.</td></tr>';
+      $('rows').innerHTML = page.items.length ? page.items.map((record) => { const event = (record.events || []).filter((e) => ['sent', 'followup', 'reply', 'interview', 'rejection', 'bounce'].includes(e.type)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0]; const state = responseState(record); const link = record.interviewUrl || ((record.events || []).find((eventItem) => eventItem.interviewUrl) || {}).interviewUrl; const linkHtml = link && /^https?:\/\//i.test(link) ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener">Open interview link</a>` : '—'; return `<tr><td><strong>${escapeHtml(record.name || 'Unnamed contact')}</strong><small>${escapeHtml(record.email)}</small></td><td>${escapeHtml(record.role || 'Unresolved role')}<small>${escapeHtml(record.company || 'Company not resolved')}</small></td><td>${statePill(state)}</td><td>${event ? `<strong>${escapeHtml(event.subject || event.type)}</strong><small>${escapeHtml(formatDate(event.at))}</small>` : '—'}</td><td>${linkHtml}</td><td class="${record.nextFollowUpAt && record.nextFollowUpAt.slice(0, 10) <= new Date().toISOString().slice(0, 10) ? 'due' : ''}">${escapeHtml(record.nextFollowUpAt ? formatDate(record.nextFollowUpAt) : '—')}</td></tr>`; }).join('') : '<tr><td class="empty" colspan="6">No outreach records match these filters.</td></tr>';
       $('outreachPageInfo').textContent = `Showing ${page.start}–${page.end} of ${filtered.length}`; $('outreachPrev').disabled = page.page <= 1; $('outreachNext').disabled = page.page >= page.pages; $('outreachCount').textContent = `(${filtered.length})`;
     }
 
@@ -225,7 +253,107 @@
     function exportFile(name, data, type) { const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([data], { type })); link.download = name; link.click(); URL.revokeObjectURL(link.href); }
     function activateTab(tab) { ['jobs', 'outreach', 'contacts'].forEach((name) => { const active = name === tab; $(`${name}Tab`).setAttribute('aria-selected', String(active)); $(`${name}Panel`).hidden = !active; }); }
 
-    $('refresh').onclick = load;
+    async function modelRequest(path, payload) {
+      const options = { cache: 'no-store', headers: { 'X-OEH-Dashboard': '1' } };
+      if (payload !== undefined) {
+        options.method = 'POST';
+        options.headers['Content-Type'] = 'application/json';
+        options.body = JSON.stringify(payload);
+      }
+      const response = await fetch('/model/' + path, options);
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || `Bridge returned HTTP ${response.status}`);
+      return result;
+    }
+
+    function modelMessage(id, message, state = '') {
+      $(id).textContent = message;
+      $(id).dataset.state = state;
+    }
+
+    function showManualModel() {
+      const manual = !$('modelChoice').value;
+      $('modelNameLabel').hidden = $('modelName').hidden = !manual;
+      $('modelName').required = manual;
+    }
+
+    function modelChoices(names, selected) {
+      const options = names.map(name => new Option(name, name));
+      $('modelChoice').replaceChildren(...options, new Option('Enter a model name…', ''));
+      $('modelChoice').value = names.includes(selected) ? selected : '';
+      $('modelName').value = selected;
+      showManualModel();
+    }
+
+    function showActiveModel(settings, names = [settings.model]) {
+      $('activeModel').textContent = settings.model;
+      $('activeEndpoint').textContent = settings.endpoint;
+      $('modelEndpoint').value = settings.endpoint;
+      modelChoices(names.includes(settings.model) ? names : [...names, settings.model], settings.model);
+      $('modelHealth').disabled = false;
+      $('modelFields').disabled = false;
+      modelMessage('healthResult', '');
+    }
+
+    async function loadModels() {
+      if (!$('modelEndpoint').reportValidity()) return;
+      $('modelFields').disabled = true;
+      modelMessage('modelFeedback', 'Loading available models…');
+      try {
+        const names = await modelRequest('list', { endpoint: $('modelEndpoint').value });
+        const selected = $('modelChoice').value || $('modelName').value || names[0] || '';
+        modelChoices(names, selected);
+        modelMessage('modelFeedback', names.length ? `${names.length} models available.` : 'No models listed. Enter a model name below.');
+      } catch (error) {
+        modelMessage('modelFeedback', 'Could not load available models. ' + error.message, 'error');
+      } finally { $('modelFields').disabled = false; }
+    }
+
+    $('modelChoice').onchange = showManualModel;
+    $('modelEndpoint').oninput = () => {
+      modelChoices([], '');
+      modelMessage('modelFeedback', '');
+    };
+    $('listModels').onclick = loadModels;
+    $('modelEditor').ontoggle = () => {
+      if ($('modelEditor').open && !$('modelFields').disabled) loadModels();
+    };
+    $('modelForm').onsubmit = async event => {
+      event.preventDefault();
+      const model = $('modelChoice').value || $('modelName').value;
+      $('modelFields').disabled = true;
+      try {
+        const names = Array.from($('modelChoice').options, option => option.value).filter(Boolean);
+        showActiveModel(await modelRequest('settings', { endpoint: $('modelEndpoint').value, model }), names);
+        modelMessage('modelFeedback', 'Saved. New analyses will use this model.', 'ok');
+      } catch (error) { modelMessage('modelFeedback', error.message, 'error'); }
+      finally { $('modelFields').disabled = false; }
+    };
+    $('modelHealth').onclick = async () => {
+      const endpoint = $('activeEndpoint').textContent;
+      const model = $('activeModel').textContent;
+      $('modelHealth').disabled = true;
+      modelMessage('healthResult', `Waiting for ${model} to generate a reply…`);
+      try {
+        const result = await modelRequest('health', {});
+        if (endpoint === $('activeEndpoint').textContent && result.model === $('activeModel').textContent) {
+          modelMessage('healthResult', `${result.model} responded in ${(result.elapsedMs / 1000).toFixed(1)} s.`, 'ok');
+        }
+      } catch (error) {
+        if (endpoint === $('activeEndpoint').textContent && model === $('activeModel').textContent) {
+          modelMessage('healthResult', `Health check failed for ${model}. ${error.message}`, 'error');
+        }
+      } finally { $('modelHealth').disabled = false; }
+    };
+    async function loadModelSettings() {
+      try { showActiveModel(await modelRequest('settings')); }
+      catch (error) {
+        $('activeModel').textContent = 'Model settings unavailable';
+        modelMessage('healthResult', error.message, 'error');
+      }
+    }
+    loadModelSettings();
+    $('refresh').onclick = () => { load(); if (!$('modelEditor').open) loadModelSettings(); };
     $('jobsTab').onclick = () => activateTab('jobs'); $('outreachTab').onclick = () => activateTab('outreach'); $('contactsTab').onclick = () => activateTab('contacts');
     $('connectGmail').onclick = () => { setBusy('connectGmail', true, 'Opening Gmail…'); window.location.href = '/auth/gmail/start'; };
     $('syncGmail').onclick = async () => { setBusy('syncGmail', true, 'Syncing…'); try { await fetchJson('/outreach/sync', { method: 'POST' }); await load(); } catch (error) { setNotice(error.message, 'error'); } finally { setBusy('syncGmail', false, 'Sync now'); } };

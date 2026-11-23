@@ -12,4 +12,4 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-      - run: npx web-ext lint --source-dir extension --self-hosted
+      - run: npm run lint:ext -- --self-hosted

@@ -92,8 +92,12 @@ async function syncOutreach() {
   if (!load().refreshToken) return { connected: false, skipped: true };
   const sent = await getMessages(await listMessages('in:sent newer_than:90d'));
   const threadIds = new Set(sent.map((m) => m.threadId));
-  const inboundCandidates = await getMessages(await listMessages('newer_than:90d -from:me -in:spam -in:trash'));
-  const inbound = inboundCandidates.filter((m) => threadIds.has(m.threadId));
+  for (const application of outreach.list()) {
+    if (application.threadId) threadIds.add(application.threadId);
+    for (const event of application.events) if (event.threadId) threadIds.add(event.threadId);
+  }
+  const inboundCandidates = await listMessages('newer_than:90d -from:me -in:spam -in:trash');
+  const inbound = await getMessages(inboundCandidates.filter((m) => threadIds.has(m.threadId)));
   const classified = inbound.map((message) => {
     const text = `${message.subject} ${message.text || ''}`;
     const interview = /\b(interview|schedule (?:a|an) call|technical round|next round)\b/i.test(text);

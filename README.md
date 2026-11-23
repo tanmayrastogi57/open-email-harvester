@@ -12,7 +12,7 @@ Scan a page to pull out emails (obfuscated ones too), phone numbers, social/prof
 |---|---|
 | 🔒 **Privacy-first, local-only** | Contacts live in `browser.storage.local` or a local JSON file. It has no telemetry, no analytics and no cloud backend, and it needs no API keys. |
 | 🌐 **Works on any site** | Nothing is tied to a particular website. It uses `activeTab` when you click Scan. Auto-scan only runs if you turn it on and grant the optional all-sites permission. |
-| 🧭 **Works in any browser** | One Manifest V3 build runs in Chrome, Edge, Brave, Opera, Vivaldi and Firefox (128+). A small `browser`/`chrome` shim handles the differences. |
+| 🧭 **Browser support** | Chrome, Edge, Brave, Opera and Vivaldi use the Manifest V3 service worker. The Firefox build (128+) loads the same code as background scripts. |
 | 🤖 **Works with any AI** | A built-in **MCP server** covers Claude Desktop, Cursor, ChatGPT connectors and other MCP clients. A **REST bridge with an OpenAPI spec** covers everything else: custom GPT actions, LangChain, n8n, scripts. |
 | 🕵️ **Catches obfuscated emails** | It finds `name [at] domain [dot] com`, `(at)/(dot)`, `AT/DOT`, `{at}`, HTML entities (`&#64;`, `&#x40;`, `&commat;`), `%40`, and `mailto:`/`tel:` links. |
 
@@ -23,7 +23,7 @@ Scan a page to pull out emails (obfuscated ones too), phone numbers, social/prof
 - **Manage your list:** duplicates are merged automatically. You can add tags and notes, search everything (or type `#tag` to filter by tag), filter by type and group by domain.
 - **Export/import** as CSV or JSON, or **clear** everything.
 - **Optional sync** to the local bridge. It defaults to localhost-only sync for the local job-analysis workflow and can be turned off in Settings.
-- **LinkedIn feed mode** scans posts one at a time within a date window, keeps post-level job metadata, and uses bounded scrolling instead of sending the whole feed to a model.
+- **LinkedIn feed mode** scans posts one at a time within a date window, keeps post-level job metadata, and loads additional results in the selected LinkedIn tab.
 
 ## Repository layout
 ```
@@ -49,8 +49,11 @@ First, download `open-email-harvester-extension-v1.0.0.zip` from [Releases](http
 3. Click **Load unpacked** and select `extension/`.
 
 ### Firefox (128+)
-- **To try it temporarily:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and pick `extension/manifest.json`.
-- **To install it permanently:** sign it with `npx web-ext sign --source-dir extension` using your own AMO credentials, or install it in Developer Edition/Nightly with `xpinstall.signatures.required=false`.
+- From the repository, run `npm run build:firefox` (requires Python 3 on PATH as `python`).
+- **To try it temporarily:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and pick `dist/firefox/manifest.json`.
+- **To install it permanently:** sign it with `npx web-ext sign --source-dir dist/firefox` using your own AMO credentials, or install it in Developer Edition/Nightly with `xpinstall.signatures.required=false`.
+
+The Chromium build is the `extension/` directory. Do not load `dist/firefox/manifest.json` in Chrome, Edge, or another Chromium browser; that package uses Firefox's `background.scripts` startup format.
 
 ### Using it
 1. Open any page and click the toolbar icon, then **Scan this page**.
@@ -154,6 +157,8 @@ Then click **Connect Gmail** in the dashboard or extension settings. The bridge 
 
 The bridge and AI use the same reconciliation function. Direct Gmail sync and the MCP tool `reconcile_outreach_from_gmail` both deduplicate by Gmail message/thread IDs and can correct stale recipient, subject, role, and status metadata without storing message bodies.
 
+Each outreach application has an `applicationId`. Separate Gmail threads for the same recruiter are tracked independently. Use the ID returned by `list_outreach` to add an event or schedule a follow-up for a particular opening. Email-only updates work when the address identifies a single application. For historical records containing sent events from multiple threads, the tracker separates the dated events by thread and keeps unassigned notes and follow-ups on the original record.
+
 #### AI skill
 
 The repository includes `skills/open-email-harvester/SKILL.md` for the full extension workflow and `skills/open-email-harvester-outreach/SKILL.md` for the narrower outreach CRM workflow. Install or link the relevant skill into the AI client’s skill directory. MCP tool descriptions remain the source of truth for available operations; the skills tell the AI to check connection status, sync before answering current outreach questions, preserve Gmail IDs, and avoid storing bodies or credentials.
@@ -183,12 +188,19 @@ curl -s -X POST localhost:8765/extract -H 'content-type: application/json' \
 
 ### Local job-post analysis
 
-Open LinkedIn in its latest-first view, open the extension popup, choose a date window, and click **Scan feed posts**. The extension captures one visible post at a time, scrolls with bounded limits, and sends only each post's visible text to the localhost bridge when **Analyze scanned LinkedIn posts with the local model** is enabled in Settings. Sponsored posts, reposts, and relevant comments are retained with a `postType`; sidebar content is not treated as a post.
+Open LinkedIn in its latest-first view, open the extension popup, choose a date window, and click **Scan feed posts**. Allow LinkedIn site access on the first scan. You can close the popup or switch tabs while the scan continues in the selected LinkedIn tab. The extension uses pagination, load-more buttons, or infinite scrolling to load additional posts on that tab. Reopen the popup to see progress or why the scan stopped. A scan collects up to 200 unique posts and comments and makes up to 60 advances. The extension sends each candidate post's text to the localhost bridge when **Analyze scanned LinkedIn posts with the local model** is enabled in Settings. Sponsored posts, reposts, and relevant comments are retained with a `postType`; sidebar content is not treated as a post.
 
-The bridge calls an OpenAI-compatible local endpoint. Ollama is the simplest option:
+Open **Model settings** in the dashboard's **Active analysis model** card. Enter the Ollama server address, including its port (for example, `http://192.168.159.1:11434` for a host reached from a VM). Choose **Load available models**, select an installed model, and save. For an OpenAI-compatible server, enter its full chat completions URL. **Check model health** sends a short prompt to the active model and reports its response time. Saved settings apply to the next analysis and survive bridge restarts.
+
+To configure the initial defaults with environment variables, install the model on the machine running Ollama:
 
 ```powershell
 ollama pull qwen3:0.6b
+```
+
+Then start the bridge on the machine running the extension. Use the Ollama host's address when the bridge runs in a VM.
+
+```powershell
 $env:OEH_MODEL = 'qwen3:0.6b'
 $env:OEH_MODEL_URL = 'http://127.0.0.1:11434/api/chat'
 node server/bridge.js
@@ -214,7 +226,7 @@ npm run package   # builds dist/*.zip
 ```
 
 ## Responsible use
-Only collect contact data you're allowed to process, and follow privacy and anti-spam laws (GDPR, CAN-SPAM, etc.) and each site's terms. The tool doesn't get around logins or paywalls. It only reads pages you have open.
+Only collect contact data you're allowed to process, and follow privacy and anti-spam laws (GDPR, CAN-SPAM, etc.) and each site's terms. The tool doesn't get around logins or paywalls. Feed scans operate in the LinkedIn tab you select.
 
 ## License
 [MIT](LICENSE)

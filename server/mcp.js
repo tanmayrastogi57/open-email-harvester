@@ -22,8 +22,8 @@ const TOOLS = [
   { name: 'export_contacts', description: 'Export contacts as CSV or JSON text.', inputSchema: { type: 'object', properties: Object.assign({ format: { type: 'string', enum: ['csv', 'json'] } }, filterProps) } },
   { name: 'list_outreach', description: 'List outreach records with status, job metadata, event history, and follow-up dates.', inputSchema: { type: 'object', properties: { query: str, status: str, tag: str, due: { type: 'boolean' } } } },
   { name: 'upsert_outreach', description: 'Create or update outreach records. Include email, name, company, role, sourceUrl, metadata, tags, and/or events.', inputSchema: { type: 'object', properties: { records: { type: 'array', items: { type: 'object' } } }, required: ['records'] } },
-  { name: 'record_outreach_event', description: 'Record a sent, reply, followup, interview, rejection, bounce, or note event for a recipient.', inputSchema: { type: 'object', properties: { email: str, type: str, at: str, subject: str, messageId: str, threadId: str, note: str }, required: ['email', 'type'] } },
-  { name: 'set_outreach_followup', description: 'Set or clear the next follow-up date for a recipient.', inputSchema: { type: 'object', properties: { email: str, nextFollowUpAt: str, note: str }, required: ['email'] } },
+  { name: 'record_outreach_event', description: 'Record an application event. Use applicationId when a recipient has multiple openings.', inputSchema: { type: 'object', properties: { email: str, applicationId: str, type: str, at: str, subject: str, messageId: str, threadId: str, note: str }, required: ['type'], anyOf: [{ required: ['email'] }, { required: ['applicationId'] }] } },
+  { name: 'set_outreach_followup', description: 'Set or clear the follow-up for an application by applicationId or a unique recipient email.', inputSchema: { type: 'object', properties: { email: str, applicationId: str, nextFollowUpAt: str, note: str }, anyOf: [{ required: ['email'] }, { required: ['applicationId'] }] } },
   { name: 'outreach_summary', description: 'Return counts of outreach records by status and the number of due follow-ups.', inputSchema: { type: 'object', properties: {} } },
   { name: 'export_outreach', description: 'Export outreach records as JSON text.', inputSchema: { type: 'object', properties: { query: str, status: str, tag: str, due: { type: 'boolean' } } } },
   { name: 'list_job_posts', description: 'List locally analyzed job posts and their linked contacts, evidence, and confidence.', inputSchema: { type: 'object', properties: { query: str, postType: str, isJobPost: { type: 'boolean' } } } },
@@ -49,7 +49,7 @@ function call(name, a) {
     case 'list_outreach': return outreach.list(a);
     case 'upsert_outreach': return outreach.upsert(a.records);
     case 'record_outreach_event': return outreach.recordEvent(a.email, a);
-    case 'set_outreach_followup': return outreach.setFollowUp(a.email, a.nextFollowUpAt, a.note) || { error: 'not found' };
+    case 'set_outreach_followup': return outreach.setFollowUp(a.email, a.nextFollowUpAt, a.note, a.applicationId) || { error: 'not found' };
     case 'outreach_summary': return outreach.summary();
     case 'export_outreach': return outreach.exportJson(a);
     case 'list_job_posts': return jobs.list(a);

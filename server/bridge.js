@@ -8,6 +8,7 @@ const db = require('./db.js');
 const outreach = require('./outreach.js');
 const gmail = require('./gmail.js');
 const jobs = require('./jobs.js');
+const localModel = require('./model.js');
 
 const PORT = Number(process.env.OEH_PORT || 8765);
 const HOST = process.env.OEH_HOST || '127.0.0.1';
@@ -54,6 +55,17 @@ async function handle(req, res) {
   const m = u.pathname.match(/^\/contacts\/([^/]+)$/);
   const om = u.pathname.match(/^\/outreach\/([^/]+)$/);
   try {
+    if (u.pathname.startsWith('/model/')) {
+      // Keep model management scoped to the dashboard even when other bridge APIs allow CORS.
+      const localNames = ['localhost', '127.0.0.1', '[::1]', HOST, req.socket.localAddress];
+      const authority = new URL('http://' + req.headers.host);
+      if (!localNames.includes(authority.hostname) || (req.headers.origin && req.headers.origin !== authority.origin) ||
+          req.headers['x-oeh-dashboard'] !== '1') return send(res, 403, { error: 'Open the model settings from the bridge dashboard.' });
+      if (u.pathname === '/model/settings' && req.method === 'GET') return send(res, 200, localModel.dashboardSettings());
+      if (u.pathname === '/model/settings' && req.method === 'POST') return send(res, 200, localModel.saveSettings(await readBody(req)));
+      if (u.pathname === '/model/list' && req.method === 'POST') return send(res, 200, await localModel.listModels((await readBody(req)).endpoint));
+      if (u.pathname === '/model/health' && req.method === 'POST') return send(res, 200, await localModel.checkHealth());
+    }
     if (u.pathname === '/outreach/dashboard' && req.method === 'GET') return send(res, 200, fs.readFileSync(path.join(__dirname, 'dashboard.html'), 'utf8'), 'text/html');
     if (u.pathname === '/auth/gmail/status' && req.method === 'GET') return send(res, 200, gmail.status());
     if (u.pathname === '/auth/gmail/disconnect' && req.method === 'POST') return send(res, 200, await gmail.disconnect());
@@ -62,7 +74,7 @@ async function handle(req, res) {
     if (u.pathname === '/outreach/summary' && req.method === 'GET') return send(res, 200, outreach.summary());
     if (u.pathname === '/outreach' && req.method === 'POST') return send(res, 200, outreach.upsert(await readBody(req)));
     if (u.pathname === '/outreach/event' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, outreach.recordEvent(b.email, b)); }
-    if (om && req.method === 'PATCH') { const b = await readBody(req); const c = outreach.setFollowUp(decodeURIComponent(om[1]), b.nextFollowUpAt, b.note); return c ? send(res, 200, c) : send(res, 404, { error: 'not found' }); }
+    if (om && req.method === 'PATCH') { const b = await readBody(req); const c = outreach.setFollowUp(decodeURIComponent(om[1]), b.nextFollowUpAt, b.note, b.applicationId); return c ? send(res, 200, c) : send(res, 404, { error: 'not found' }); }
     if (u.pathname === '/outreach/export' && req.method === 'GET') return send(res, 200, outreach.exportJson(q), 'application/json');
     if (u.pathname === '/jobs' && req.method === 'GET') return send(res, 200, jobs.list(q));
     if (u.pathname === '/jobs' && req.method === 'POST') return send(res, 200, jobs.upsert(await readBody(req)));
