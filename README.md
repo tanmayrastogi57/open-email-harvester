@@ -36,7 +36,7 @@ test/        node:test unit tests
 
 ## Install the extension
 
-First, download `open-email-harvester-extension-v1.0.0.zip` from [Releases](https://github.com/tanmayrastogi57/open-email-harvester/releases) and unzip it, or clone this repo and use the `extension/` folder.
+First, download `open-email-harvester-extension-v3.0.0.zip` from [Releases](https://github.com/tanmayrastogi57/open-email-harvester/releases) and unzip it, or clone this repo and use the `extension/` folder.
 
 ### Chrome / Brave / Opera / Vivaldi
 1. Open `chrome://extensions` (`brave://extensions`, `opera://extensions`).
@@ -54,6 +54,28 @@ First, download `open-email-harvester-extension-v1.0.0.zip` from [Releases](http
 - **To install it permanently:** sign it with `npx web-ext sign --source-dir dist/firefox` using your own AMO credentials, or install it in Developer Edition/Nightly with `xpinstall.signatures.required=false`.
 
 The Chromium build is the `extension/` directory. Do not load `dist/firefox/manifest.json` in Chrome, Edge, or another Chromium browser; that package uses Firefox's `background.scripts` startup format.
+
+### Release version and single-install rule (Linux bot box)
+
+The official release version is **3.0.0**. Keep `extension/manifest.json` and `package.json` in agreement when publishing a new release. The Firefox manifest inherits the Chromium manifest version; `npm run package` uses that same version for the extension, Firefox and full-project ZIP filenames.
+
+On the `/home/box` machine, run **exactly one** Open Email Harvester/Email Harvester installation in the Chrome profile used by the bots: either one unpacked copy or the policy-installed CRX, never both. Two copies can scan the same page and produce duplicate or conflicting results. Export any contacts and bot data you need before removing an installation; browser-local data may be tied to the extension ID. Note the active profile's **Profile Path** in `chrome://version` before quitting Chrome.
+
+#### Option A — one unpacked installation
+
+1. Prefer a single stable unpacked directory, `/home/box/extensions/email_harvester_v2`, containing the current Chromium build (its root must contain `manifest.json`). Do not also load `/home/box/Downloads/email_harvester` (previous unpacked ID `mckbmhpahioejjelillhijkjmebhoban`). Remove the other harvester copies from `chrome://extensions`.
+2. If the old policy-installed copy is present, have the machine administrator remove only the harvester's force-install entry, `dgiknkciijepannpicccaccceejbaild;file:///opt/email-harvester/update.xml`, from the effective `ExtensionInstallForcelist`. Do not remove the entire policy or change entries for `form_autofill` or other extensions. Reload policies at `chrome://policy`, fully quit and reopen Chrome, then remove the old harvester if it is still listed. If the force-install policy cannot be removed, use Option B instead.
+3. Load or reload only the selected unpacked directory in `chrome://extensions`. Verify that the displayed version is **3.0.0** and that no policy-installed or second unpacked harvester remains active.
+
+#### Option B — one policy-installed CRX (stable extension ID)
+
+1. Keep the existing harvester force-install entry and extension ID `dgiknkciijepannpicccaccceejbaild`. Remove all unpacked harvester copies from `chrome://extensions`, including any loaded from Downloads or `extensions/email_harvester_v2`.
+2. Fully quit Chrome (including background Chrome processes, across affected profiles) before touching profile files. Back up any extension data you need first. In each affected Chrome profile, inspect `Extensions/dgiknkciijepannpicccaccceejbaild/` and remove stale version directories such as `2.0.0_0` and any other versions older than the package being deployed. For example, the old directory in the standard Default profile is `/home/box/.config/google-chrome/Default/Extensions/dgiknkciijepannpicccaccceejbaild/2.0.0_0`. Use the actual profile paths for this machine. Do not delete the whole profile, extension storage, other extension IDs, or current/newer version directories. If you find a newer installed version, do not downgrade it to 3.0.0.
+3. Run this box's existing restore script to refresh the policy package in `/opt/email-harvester` from the current Chromium `extension/` build. The script must reuse the original private signing key `email_harvester.pem` that produced the policy ID; do not generate a new PEM or pack without the existing key. Keep the private key and generated CRX outside the repository; never commit either `.pem` or `.crx`. If the original key is missing, stop rather than creating a different extension ID.
+4. Verify that the refreshed CRX is signed for the existing policy ID and contains manifest version **3.0.0**. Its `/opt/email-harvester/update.xml` must advertise the same `appid="dgiknkciijepannpicccaccceejbaild"` and `version="3.0.0"`, with the existing `codebase` pointing to the refreshed CRX. For later releases, use the actual packed manifest version in `update.xml`, not a fixed older number. A restart alone may not refresh a stale `file://` policy package.
+5. Reopen Chrome, check `chrome://policy` for the expected force-install entry, and check `chrome://extensions` for exactly one harvester: the policy ID above at **3.0.0**, enabled, with neither unpacked copy loaded. If the old version remains or the install fails, recheck the profile paths, stale version folders, restored package, signing key and update XML before starting the bots. Do not load a second copy as a workaround.
+
+The restore script, signing key, CRX and machine policies are deployment-specific and are not part of the public release ZIP. These instructions concern only the harvester; leave `form_autofill` and all unrelated Chrome policies unchanged.
 
 ### Using it
 1. Open any page and click the toolbar icon, then **Scan this page**.

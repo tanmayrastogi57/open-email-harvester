@@ -1,6 +1,6 @@
 {
   "name": "open-email-harvester",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "description": "Privacy-first, site-agnostic contact/email extractor for any browser, connectable to any AI via MCP or OpenAPI.",
   "license": "MIT",
   "bin": {
