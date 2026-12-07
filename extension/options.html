@@ -1,6 +1,6 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><title>Open Email Harvester – Settings</title>
-<style>body{font:14px system-ui,sans-serif;max-width:640px;margin:30px auto;color:#1d2330}label{display:block;margin:14px 0}input[type=text],input[type=password],textarea{width:100%;padding:6px;box-sizing:border-box}small{color:#667}button{margin:4px 4px 4px 0;padding:7px 10px;cursor:pointer}button:disabled{cursor:not-allowed;opacity:.55}#gmailStatus{margin:10px 0;padding:8px;background:#f3f4f6;border-radius:6px}#gmailStatus[data-state="connected"]{background:#ecfdf5;color:#166534}#gmailStatus[data-state="error"]{background:#fef2f2;color:#991b1b}</style></head>
+<style>body{font:14px system-ui,sans-serif;max-width:640px;margin:30px auto;color:#1d2330}label{display:block;margin:14px 0}input[type=text],input[type=password],textarea{width:100%;padding:6px;box-sizing:border-box}small{color:#667}button{margin:4px 4px 4px 0;padding:7px 10px;cursor:pointer}button:disabled{cursor:not-allowed;opacity:.55}#bridgeStatus,#gmailStatus,#modelStatus{margin:10px 0;padding:8px;background:#f3f4f6;border-radius:6px}#bridgeStatus[data-state="connected"],#gmailStatus[data-state="connected"]{background:#ecfdf5;color:#166534}#bridgeStatus[data-state="error"],#gmailStatus[data-state="error"],#modelStatus[data-state="error"]{background:#fef2f2;color:#991b1b}</style></head>
 <body>
 <h2>Open Email Harvester – Settings</h2>
 <p><small>All data stays in this browser's local storage. Nothing leaves your machine unless you enable bridge sync below (localhost only).</small></p>
@@ -9,14 +9,19 @@
 <label>Auto-scan site allowlist<textarea id="allowlist" rows="4" placeholder="linkedin.com&#10;naukri.com"></textarea><small>One domain per line (subdomains included). Used unless all sites is enabled. Localhost is excluded.</small></label>
 <label>Ignored email addresses<textarea id="ignoreList" rows="4" placeholder="name@example.com"></textarea><small>One email per line, case-insensitive. Applies to manual scans, auto-scan, feed scans and bot exports. Remove an entry to allow it again.</small></label>
 <label><input type="checkbox" id="syncEnabled"> Sync new contacts to local AI bridge</label>
-<label><input type="checkbox" id="analysisEnabled"> Analyze scanned LinkedIn posts with the local model <small>(the bridge must be running; post text stays on localhost)</small></label>
-<label><input type="checkbox" id="openDashboardOnStartup"> Open the local dashboard when Chrome starts <small>(requires the one-time Windows auto-start setup)</small></label>
+<label><input type="checkbox" id="analysisEnabled"> Analyze scanned LinkedIn posts with the local model <small>(requires a running bridge and a configured, reachable model; the bridge forwards post text to the configured model endpoint)</small></label>
+<label><input type="checkbox" id="openDashboardOnStartup"> Open the local dashboard when Chrome starts <small>(opens only after bridge health succeeds; use Linux or Windows autostart)</small></label>
 <label>Bridge URL (localhost only)<input type="text" id="bridgeUrl"></label>
 <label>Bridge token (optional, must match OEH_TOKEN)<input type="password" id="bridgeToken"></label>
+<hr><h3>Local bridge</h3>
+<div id="bridgeStatus" role="status" data-state="checking">Checking bridge health…</div>
+<p><small>Statuses use your saved bridge URL and token. Save changes before checking a new connection. Harvesting and browser storage do not require the bridge.</small></p>
+<div id="modelStatus" data-state="checking">Model readiness has not been checked.</div>
+<button id="openBridgeDashboard" type="button" disabled>Open dashboard / check model</button>
 <hr><h3>Gmail outreach sync</h3>
 <p><small>Connect Gmail through the local bridge. The bridge reads Gmail metadata only and stores tokens locally. Each user connects their own account.</small></p>
 <div id="gmailStatus" aria-live="polite" data-state="checking">Checking Gmail connection…</div>
-<button id="connectGmail" type="button">Connect Gmail</button><button id="syncGmail" type="button" disabled>Sync now</button><button id="disconnectGmail" type="button" disabled>Disconnect</button>
+<button id="connectGmail" type="button" disabled>Connect Gmail</button><button id="syncGmail" type="button" disabled>Sync now</button><button id="disconnectGmail" type="button" disabled>Disconnect</button>
 <hr><button id="save" type="button" disabled>Save</button> <span id="msg" aria-live="polite"></span>
 <script src="src/browser-shim.js"></script><script src="src/auto-scan-core.js"></script><script src="src/filters.js"></script><script src="options.js"></script>
 </body></html>

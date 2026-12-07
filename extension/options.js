@@ -5,25 +5,91 @@ const ids = Object.keys(DEFAULTS);
 let savedSettings = {};
 function bridgeHeaders(settings) { const headers = {}; if (settings.bridgeToken) headers.Authorization = 'Bearer ' + settings.bridgeToken; return headers; }
 async function currentSettings() { return Object.assign({}, DEFAULTS, (await api.storage.local.get('settings')).settings); }
-function setBusy(id, busy, label) { const button = document.getElementById(id); button.disabled = busy; button.setAttribute('aria-busy', String(busy)); if (label) button.textContent = label; }
-function renderGmailStatus(data) {
-  const connected = Boolean(data.connected);
-  const status = document.getElementById('gmailStatus');
-  status.dataset.state = connected ? 'connected' : data.configured ? 'ready' : 'error';
-  status.textContent = connected ? `Connected: ${data.email || 'Gmail account'}${data.lastSyncAt ? ` · Last sync ${data.lastSyncAt}` : ''}` : (data.configured ? 'Gmail OAuth is configured but no account is connected.' : 'Gmail OAuth is not configured on the bridge.');
+function bridgeBase(settings) { return /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/?$/.test(settings.bridgeUrl) ? settings.bridgeUrl.replace(/\/$/, '') : ''; }
+function statusText(id, state, message) {
+  const element = document.getElementById(id);
+  // Avoid announcing identical status text every five seconds.
+  if (element.dataset.state !== state) element.dataset.state = state;
+  if (element.textContent !== message) element.textContent = message;
+}
+let statusGeneration = 0;
+let gmailBusy = false;
+function gmailButtons(configured, connected) {
+  document.getElementById('connectGmail').disabled = gmailBusy || !configured;
+  document.getElementById('syncGmail').disabled = gmailBusy || !connected;
+  document.getElementById('disconnectGmail').disabled = gmailBusy || !connected;
   document.getElementById('connectGmail').textContent = connected ? 'Reconnect Gmail' : 'Connect Gmail';
   document.getElementById('syncGmail').textContent = 'Sync now';
   document.getElementById('disconnectGmail').textContent = 'Disconnect';
-  document.getElementById('syncGmail').disabled = !connected;
-  document.getElementById('disconnectGmail').disabled = !connected;
+}
+function renderGmailStatus(data) {
+  const configured = data.configured === true;
+  const connected = configured && data.connected === true;
+  statusText('gmailStatus', connected ? 'connected' : configured ? 'ready' : 'error', connected ? `Connected: ${data.email || 'Gmail account'}${data.lastSyncAt ? ` · Last sync ${data.lastSyncAt}` : ''}` : (configured ? 'Gmail OAuth is configured but no account is connected.' : 'Gmail OAuth is not configured on the bridge.'));
+  gmailButtons(configured, connected);
+}
+function renderUnavailable(message) {
+  statusText('bridgeStatus', 'error', message);
+  statusText('modelStatus', 'error', 'Model status unavailable while the bridge is offline.');
+  statusText('gmailStatus', 'error', 'Bridge unavailable. Start the local bridge and save settings.');
+  document.getElementById('openBridgeDashboard').disabled = true;
+  gmailButtons(false, false);
 }
 async function gmailStatus() {
+  if (gmailBusy) return;
+  const generation = ++statusGeneration;
+  const isCurrent = () => generation === statusGeneration && !gmailBusy;
   const settings = await currentSettings();
+  const base = bridgeBase(settings);
+  if (!isCurrent()) return;
+  if (!base) { renderUnavailable('Bridge unavailable. Save a valid localhost URL.'); return; }
   try {
-    const r = await fetch(settings.bridgeUrl.replace(/\/$/, '') + '/auth/gmail/status', { headers: bridgeHeaders(settings) });
-    if (!r.ok) throw new Error('Status request failed');
-    renderGmailStatus(await r.json());
-  } catch { const status = document.getElementById('gmailStatus'); status.dataset.state = 'error'; status.textContent = 'Bridge unavailable. Start the local bridge and save settings.'; document.getElementById('connectGmail').textContent = 'Connect Gmail'; document.getElementById('syncGmail').textContent = 'Sync now'; document.getElementById('disconnectGmail').textContent = 'Disconnect'; document.getElementById('syncGmail').disabled = true; document.getElementById('disconnectGmail').disabled = true; }
+    const r = await fetch(base + '/health', { signal: AbortSignal.timeout(2000), cache: 'no-store', redirect: 'error' });
+    if (!r.ok || (await r.json()).ok !== true) throw new Error('Health check failed');
+  } catch {
+    if (isCurrent()) renderUnavailable('Bridge unavailable. Start the local bridge (npm run bridge or autostart).');
+    return;
+  }
+  if (!isCurrent()) return;
+  statusText('bridgeStatus', 'connected', `Bridge online: ${base}`);
+  statusText('modelStatus', 'checking', 'Model readiness not checked. Open the dashboard and use Check model health. A running bridge does not mean a model is available.');
+  document.getElementById('openBridgeDashboard').disabled = false;
+  try {
+    const r = await fetch(base + '/auth/gmail/status', { headers: bridgeHeaders(settings), signal: AbortSignal.timeout(2000), cache: 'no-store', redirect: 'error' });
+    if (r.status === 401 || r.status === 403) throw new Error('Gmail status unauthorized. Check the saved bridge token.');
+    if (!r.ok) throw new Error('Gmail status request failed.');
+    const data = await r.json();
+    if (isCurrent()) renderGmailStatus(data);
+  } catch (e) {
+    if (!isCurrent()) return;
+    statusText('gmailStatus', 'error', `Bridge online, but Gmail status unavailable. ${e.message || e}`);
+    gmailButtons(false, false);
+  }
+}
+async function runGmailAction(action) {
+  if (gmailBusy) return;
+  gmailBusy = true;
+  ++statusGeneration;
+  gmailButtons(false, false);
+  let error;
+  try {
+    const s = await currentSettings();
+    const base = bridgeBase(s);
+    if (!base) throw new Error('Bridge URL must be localhost.');
+    if (action === 'connect') {
+      await api.tabs.create({ url: base + '/auth/gmail/start' });
+    } else {
+      const endpoint = action === 'sync' ? '/outreach/sync' : '/auth/gmail/disconnect';
+      const r = await fetch(base + endpoint, { method: 'POST', headers: bridgeHeaders(s), redirect: 'error' });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || 'Gmail request failed');
+    }
+  } catch (e) { error = String(e.message || e); }
+  finally {
+    gmailBusy = false;
+    await gmailStatus();
+    if (error) statusText('gmailStatus', 'error', error);
+  }
 }
 function renderScope() { document.getElementById('allowlist').disabled = document.getElementById('allSites').checked; }
 document.getElementById('allSites').onchange = renderScope;
@@ -63,23 +129,12 @@ document.getElementById('save').onclick = async () => {
     await gmailStatus();
   } catch (e) { msg.textContent = String(e.message || e); }
 };
-document.getElementById('connectGmail').onclick = async () => {
-  setBusy('connectGmail', true, 'Opening Gmail…');
-  try { const s = await currentSettings(); await api.tabs.create({ url: s.bridgeUrl.replace(/\/$/, '') + '/auth/gmail/start' }); } catch (e) { document.getElementById('gmailStatus').textContent = String(e.message || e); setBusy('connectGmail', false, 'Connect Gmail'); }
+document.getElementById('openBridgeDashboard').onclick = async () => {
+  const base = bridgeBase(await currentSettings());
+  if (base) await api.tabs.create({ url: base + '/outreach/dashboard' });
 };
-document.getElementById('syncGmail').onclick = async () => {
-  setBusy('syncGmail', true, 'Syncing…');
-  try {
-    const s = await currentSettings();
-    const r = await fetch(s.bridgeUrl.replace(/\/$/, '') + '/outreach/sync', { method: 'POST', headers: bridgeHeaders(s) });
-    const data = await r.json();
-    if (!r.ok) throw new Error(data.error || 'Gmail sync failed');
-    await gmailStatus();
-  } catch (e) { document.getElementById('gmailStatus').textContent = String(e.message || e); } finally { await gmailStatus(); }
-};
-document.getElementById('disconnectGmail').onclick = async () => {
-  setBusy('disconnectGmail', true, 'Disconnecting…');
-  try { const s = await currentSettings(); await fetch(s.bridgeUrl.replace(/\/$/, '') + '/auth/gmail/disconnect', { method: 'POST', headers: bridgeHeaders(s) }); await gmailStatus(); } catch (e) { document.getElementById('gmailStatus').textContent = String(e.message || e); await gmailStatus(); }
-};
+document.getElementById('connectGmail').onclick = () => runGmailAction('connect');
+document.getElementById('syncGmail').onclick = () => runGmailAction('sync');
+document.getElementById('disconnectGmail').onclick = () => runGmailAction('disconnect');
 gmailStatus();
 setInterval(gmailStatus, 5000);

@@ -29,7 +29,7 @@ Scan a page to pull out emails (obfuscated ones too), phone numbers, social/prof
 ```
 extension/   MV3 extension (popup, options, background, content, src/ shared logic)
 server/      mcp.js (MCP stdio server), bridge.js (REST), host.js (lifecycle), openapi.yaml, db.js, jobs.js, model.js
-scripts/     Windows auto-start installer and packaging helpers
+scripts/     Linux and Windows auto-start installers and packaging helpers
 skills/      AI skills for the full extension and the outreach CRM
 test/        node:test unit tests
 ```
@@ -59,21 +59,97 @@ The Chromium build is the `extension/` directory. Do not load `dist/firefox/mani
 1. Open any page and click the toolbar icon, then **Scan this page**.
 2. To scan pages as they load, open **Settings**, turn on **Auto-scan** and accept the optional permission.
 
-### Start the local services automatically (Windows)
+### Start the local bridge
 
-The extension cannot launch an arbitrary Node process by itself. Run this one-time setup from the cloned repository instead:
+The extension cannot launch an arbitrary Node process by itself. The bridge is optional: scanning, in-browser storage and bot CSV auto-export do not need it. Contact/job sync, the dashboard, Gmail sync and model analysis use the bridge. Node.js 18+ is required, but neither Ollama nor Gmail OAuth is required for basic bridge operation.
+
+#### Linux (systemd user service)
+
+From the repository root, as your normal login user (do not use `sudo`):
+
+```bash
+npm run autostart:install:linux
+# Equivalent: bash scripts/install-autostart.sh
+curl -s http://127.0.0.1:8765/health
+```
+
+The health endpoint should return `{"ok":true}` once the bridge has started. The installer enables and starts `open-email-harvester-bridge.service` in your systemd user manager. It uses the absolute Node executable found on your current PATH (including NVM), runs from the repository, and forces `127.0.0.1:8765` even if an inherited environment or environment file sets another host or port. It restarts on failure and starts at subsequent user logins. It is not a system-wide boot service and normally stops when the user manager exits. A functioning `systemctl --user` session is required; if unavailable, use the manual command below.
+
+```bash
+systemctl --user status open-email-harvester-bridge.service
+journalctl --user -u open-email-harvester-bridge.service -n 50 --no-pager
+systemctl --user restart open-email-harvester-bridge.service
+```
+
+If port 8765 is already in use, stop the manually started bridge before installing/restarting the service. Rerun the installer if you move the repository or replace the Node executable (for example, after an NVM version change).
+
+To stop and remove the autostart service:
+
+```bash
+npm run autostart:uninstall:linux
+# Equivalent: bash scripts/install-autostart.sh --uninstall
+```
+
+This keeps the local data and optional environment file. Data is stored by default under `~/.open-email-harvester/`.
+
+#### Optional Linux service configuration
+
+A systemd user service does not automatically read exports from your interactive shell. To configure optional integrations, create a private environment file outside the repository:
+
+```bash
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/open-email-harvester"
+mkdir -p "$config_dir"
+chmod 700 "$config_dir"
+(umask 077; touch "$config_dir/bridge.env")
+chmod 600 "$config_dir/bridge.env"
+${EDITOR:-nano} "$config_dir/bridge.env"
+```
+
+Use systemd environment-file syntax (`NAME=value`, no `export`). Add only the settings you need; do not commit this file or real credentials:
+
+```dotenv
+# Optional bridge API authentication (also enter the token in extension Settings)
+# OEH_TOKEN=your-private-token
+# Optional Gmail OAuth (redirect: http://127.0.0.1:8765/auth/gmail/callback)
+# OEH_GOOGLE_CLIENT_ID=your-client-id
+# OEH_GOOGLE_CLIENT_SECRET=your-client-secret
+# Optional model configuration (defaults shown)
+# OEH_MODEL=qwen3:0.6b
+# OEH_MODEL_URL=http://127.0.0.1:11434/api/chat
+# OEH_MODEL_API_KEY=your-model-api-key
+```
+
+Uncomment only the entries you configure, then run `systemctl --user restart open-email-harvester-bridge.service`. The installer does not create or populate this file. Without Gmail credentials, Gmail is not configured; without a reachable model, analysis is unavailable. Neither prevents `/health` and the basic contact/job APIs from working. Check model readiness using **Check model health** in the dashboard; bridge health alone does not verify the model.
+
+#### Windows (Scheduled Task)
+
+Run this one-time setup from the repository root:
 
 ```powershell
 npm run autostart:install
 ```
 
-This registers a per-user Windows Scheduled Task that starts the localhost bridge at sign-in. When Chrome starts, the extension waits for the bridge and opens the dashboard. The **Open the local dashboard when Chrome starts** setting can turn that tab off without stopping the service. Remove the task with:
+This registers a per-user Windows Scheduled Task that starts the localhost bridge at sign-in. Remove the task with:
 
 ```powershell
 npm run autostart:uninstall
 ```
 
-The MCP entrypoint is independent of Chrome: when an AI client launches `server/mcp.js`, it checks the health endpoint and starts the same local bridge on demand if needed. Set `OEH_AUTO_START_BRIDGE=0` to disable that behavior. The bridge remains bound to localhost and inherits only the environment variables already configured for that user.
+#### Manual startup and extension status
+
+If you do not use either autostart installer, run from the repository root:
+
+```bash
+npm run bridge
+# In another terminal:
+curl -s http://127.0.0.1:8765/health
+```
+
+Keep the terminal running; use Ctrl+C to stop the bridge. Do not run a second instance while the login service owns the port.
+
+In extension **Settings**, save the localhost URL and optional matching token. The bridge and Gmail statuses are separate; model readiness must be checked from the dashboard. When Chrome starts, the extension checks `/health` for a limited time and opens the dashboard only if the bridge responds successfully. If it never becomes healthy, no dashboard tab opens. The **Open the local dashboard when Chrome starts** setting can turn that tab off without stopping the service. If the bridge starts later, open the dashboard from Settings. Contact and job records stored in the browser can be synced later using the popup's **Sync** button.
+
+The MCP entrypoint is independent of Chrome: when an AI client launches `server/mcp.js`, it checks the health endpoint and starts the same local bridge on demand if needed. Set `OEH_AUTO_START_BRIDGE=0` to disable that behavior. The MCP-started process uses the environment of its MCP client. The Linux service uses its own user-manager environment and optional `bridge.env` file; by default both use localhost.
 
 ## Connect an AI
 
@@ -113,7 +189,7 @@ Add the same block to `~/.cursor/mcp.json`, or to `.cursor/mcp.json` in a projec
 Use stdio transport with the command `node /ABS/PATH/server/mcp.js`.
 
 ### ChatGPT, custom GPTs, Gemini, local LLMs and other non-MCP tools
-1. Start the bridge if you are using REST directly and have not installed the Windows auto-start task:
+1. Start the bridge if you are using REST directly and have not installed the Linux or Windows auto-start service:
    ```bash
    node server/bridge.js            # http://127.0.0.1:8765
    OEH_TOKEN=choose-a-secret node server/bridge.js   # optional bearer token
@@ -153,7 +229,7 @@ $env:OEH_GOOGLE_CLIENT_SECRET = 'your-client-secret'
 node server/bridge.js
 ```
 
-Then click **Connect Gmail** in the dashboard or extension settings. The bridge requests read-only Gmail access, reads message metadata with `format=metadata`, stores the refresh token in `~/.open-email-harvester/gmail-tokens.json`, and syncs periodically. Set `OEH_GMAIL_SYNC_INTERVAL_MS=0` to disable background sync. The token file is local and ignored by Git; protect the machine. **Disconnect** removes the local token; revoke the app separately from the Google Account security page if needed.
+For Linux autostart, set the same variables in the private `bridge.env` file described above and restart the user service instead of launching a second bridge. Then click **Connect Gmail** in the dashboard or extension settings. The bridge requests read-only Gmail access, reads message metadata with `format=metadata`, stores the refresh token in `~/.open-email-harvester/gmail-tokens.json`, and syncs periodically. Set `OEH_GMAIL_SYNC_INTERVAL_MS=0` to disable background sync. The token file is local and ignored by Git; protect the machine. **Disconnect** removes the local token; revoke the app separately from the Google Account security page if needed.
 
 The bridge and AI use the same reconciliation function. Direct Gmail sync and the MCP tool `reconcile_outreach_from_gmail` both deduplicate by Gmail message/thread IDs and can correct stale recipient, subject, role, and status metadata without storing message bodies.
 
@@ -206,7 +282,7 @@ $env:OEH_MODEL_URL = 'http://127.0.0.1:11434/api/chat'
 node server/bridge.js
 ```
 
-The default uses Ollama's native JSON endpoint with Qwen3 thinking disabled; this is substantially faster on CPU-only machines. The extension first applies a cheap job-opportunity heuristic, still extracts contacts from every post, and only sends likely job posts to the model. Previously analyzed posts are reused on later scans.
+For Linux autostart, put `OEH_MODEL`, `OEH_MODEL_URL` and (if needed) `OEH_MODEL_API_KEY` in the private `bridge.env` file and restart the user service instead. The default uses Ollama's native JSON endpoint with Qwen3 thinking disabled; this is substantially faster on CPU-only machines. The extension first applies a cheap job-opportunity heuristic, still extracts contacts from every post, and only sends likely job posts to the model. Previously analyzed posts are reused on later scans.
 
 For a stronger local machine, use a larger model instead:
 

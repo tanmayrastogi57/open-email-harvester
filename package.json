@@ -16,7 +16,9 @@
     "bridge": "node server/bridge.js",
     "autostart:install": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-autostart.ps1",
     "autostart:uninstall": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-autostart.ps1 -Uninstall",
-    "package": "python scripts/package.py"
+    "package": "python scripts/package.py",
+    "autostart:install:linux": "bash scripts/install-autostart.sh",
+    "autostart:uninstall:linux": "bash scripts/install-autostart.sh --uninstall"
   },
   "engines": {
     "node": ">=18"

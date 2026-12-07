@@ -66,10 +66,10 @@ function bridgeHeaders(settings) {
 async function waitForBridge(base, attempts = 12) {
   for (let i = 0; i < attempts; i += 1) {
     try {
-      const r = await fetch(base.replace(/\/$/, '') + '/health', { signal: AbortSignal.timeout(800) });
-      if (r.ok) return true;
+      const r = await fetch(base.replace(/\/$/, '') + '/health', { signal: AbortSignal.timeout(800), cache: 'no-store', redirect: 'error' });
+      if (r.ok && (await r.json()).ok === true) return true;
     } catch { /* The bridge may still be starting. */ }
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    if (i + 1 < attempts) await new Promise((resolve) => setTimeout(resolve, 500));
   }
   return false;
 }
@@ -78,7 +78,12 @@ async function openDashboardOnStartup() {
   const s = await getSettings();
   const base = bridgeBase(s);
   if (!s.openDashboardOnStartup || !base) return;
-  if (await waitForBridge(base)) await api.tabs.create({ url: base + '/outreach/dashboard' });
+  if (!(await waitForBridge(base))) return;
+  // Settings may have changed while waiting for the login service.
+  const latest = await getSettings();
+  if (latest.openDashboardOnStartup && bridgeBase(latest) === base) {
+    await api.tabs.create({ url: base + '/outreach/dashboard' });
+  }
 }
 
 async function syncToBridge(items, timeoutMs) {
@@ -276,8 +281,8 @@ api.runtime.onMessage.addListener((msg, sender, reply) => {
   return true;
 });
 
-// The Windows per-user startup task launches the bridge. This listener waits
-// briefly for it and opens the local dashboard when Chrome starts.
+// The Linux user service or Windows startup task launches the bridge.
+// Open the dashboard only after a successful health check.
 api.runtime.onStartup.addListener(() => openDashboardOnStartup().catch(() => {}));
 
 api.commands && api.commands.onCommand.addListener(async (cmd) => {
