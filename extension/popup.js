@@ -1,4 +1,4 @@
-/* global OEHStore */
+/* global OEHStore, OEHBotModel */
 const api = globalThis.browser || globalThis.chrome;
 const $ = (id) => document.getElementById(id);
 let contacts = [];
@@ -102,9 +102,16 @@ $('csv').onclick = () => download('contacts.csv', OEHStore.toCSV(contacts), 'tex
 $('json').onclick = () => download('contacts.json', JSON.stringify(contacts, null, 2), 'application/json');
 $('import').onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
-  const text = await f.text();
-  const items = f.name.endsWith('.csv') ? OEHStore.parseCSV(text) : JSON.parse(text);
-  await editContacts((latest) => OEHStore.merge(latest, items).list);
+  try {
+    if (f.size > 15_000_000) throw new Error('Import too large (15 MB limit)');
+    const text = (await f.text()).replace(/^\ufeff/, '');
+    const items = /\.csv$/i.test(f.name) ? OEHStore.parseCSV(text) : JSON.parse(text);
+    if (!Array.isArray(items) || items.some((item) => !item || typeof item !== 'object' || Array.isArray(item))) throw new Error('Expected an array of contacts');
+    await editContacts((latest) => OEHBotModel.mergeContacts(OEHStore.merge, latest, items, false).list);
+    $('status').textContent = 'Import saved locally';
+  } catch (error) {
+    $('status').textContent = String(error.message || error);
+  } finally { e.target.value = ''; }
 };
 $('sync').onclick = async () => { const r = await api.runtime.sendMessage({ type: 'syncAll' }); $('status').textContent = r && r.synced ? 'Synced to bridge' : 'Sync off or bridge unreachable'; };
 $('clear').onclick = () => { if (confirm('Delete all saved contacts?')) void editContacts(() => []); };
