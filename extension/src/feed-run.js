@@ -1,5 +1,5 @@
 /* exported startFeedScan */
-/* global api, readFeedPosts, linkedInPermalinkId, advanceFeed, looksLikeJobOpportunity, getSettings, getJobs, getContacts, mergeJobs, fallbackJob, analyzePostRemotely, OEHStore, OEHValidate, syncToBridge, syncJobsToBridge */
+/* global api, readFeedPosts, linkedInPermalinkId, advanceFeed, looksLikeJobOpportunity, getSettings, getJobs, getContacts, mergeJobs, fallbackJob, analyzePostRemotely, OEHStore, OEHValidate, OEHFilters, syncToBridge, syncJobsToBridge */
 const FEED_ALARM = 'resume-feed-scan';
 const MAX_POSTS = 200;
 const MAX_ADVANCES = 60;
@@ -88,16 +88,21 @@ async function analyzeNext(run) {
     result = fallbackJob(post, settings.analysisEnabled ? 'heuristic_skip' : null);
   }
   await navigator.locks.request('oeh-contacts', async () => {
-    const items = (result.contacts || []).map((c) => c.email ? { ...c, validity: OEHValidate.validate(c.email).status } : c);
+    const ignored = OEHFilters.ignoredEmails(await getSettings());
+    const items = OEHFilters.filterContacts(result.contacts, ignored).map((c) => c.email ? { ...c, validity: OEHValidate.validate(c.email).status } : c);
     const changes = {};
+    const oldContacts = await getContacts();
+    const cleanContacts = OEHFilters.filterContacts(oldContacts, ignored);
+    if (cleanContacts.length !== oldContacts.length) changes.contacts = cleanContacts;
     if (result.job) {
+      [result.job] = OEHFilters.filterJobs([result.job], ignored);
       result.job.captureHash = post.captureHash;
       if (post.captureId || result.job.id !== post.postId) result.job.captureId = post.captureId || post.postId;
-      changes.jobPosts = mergeJobs(await getJobs(), [result.job]);
+      changes.jobPosts = OEHFilters.filterJobs(mergeJobs(await getJobs(), [result.job]), ignored);
       if (result.job.isJobPost) run.jobPosts++;
     }
     if (!cached) {
-      const merged = OEHStore.merge(await getContacts(), items);
+      const merged = OEHStore.merge(cleanContacts, items);
       OEHStore.reconcileJobLinks(merged.list, [result.job]);
       changes.contacts = merged.list;
       run.contactsAdded += merged.added;

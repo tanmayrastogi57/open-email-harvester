@@ -33,6 +33,7 @@ test('rescanning an edited post refreshes its contact links and preserves other 
     getSettings: async () => ({ analysisEnabled: true }), looksLikeJobOpportunity: () => true,
     getJobs: async () => state.jobPosts, getContacts: async () => state.contacts,
     OEHStore: require('../extension/src/store'), OEHValidate: require('../extension/src/validate'),
+    OEHFilters: require('../extension/src/filters.js'),
     mergeJobs: (_, incoming) => incoming,
     analyzePostRemotely: async (post) => {
       analyses++;

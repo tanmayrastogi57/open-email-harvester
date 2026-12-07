@@ -1,5 +1,5 @@
 /* Persistent, top-frame email observer. Manual scans still use content.js. */
-/* global OEHExtractor, OEHAutoScan */
+/* global OEHExtractor, OEHAutoScan, OEHFilters */
 (() => {
   'use strict';
   if (globalThis.__oehAutoObserver) return;
@@ -25,6 +25,9 @@
   let genericDirty = true;
   const dirtyCards = new Set();
   let enabled = false;
+  let ignored = OEHFilters.ignoredEmails();
+  let refreshVersion = 0;
+  let retryRefresh = false;
   let observing = false;
   let lastUrl = location.href;
   let lastTitle = document.title;
@@ -64,10 +67,22 @@
     cache = new WeakMap(); expanded = new WeakMap(); pending.clear(); seen.clear(); dirtyCards.clear(); dirty = true; fullScan = true; genericDirty = true;
   }
   async function refresh() {
+    const version = ++refreshVersion;
+    retryRefresh = false;
+    // Stop reading immediately while a new policy is being checked.
+    enabled = false;
+    stop();
     try {
-      enabled = (await api.storage.local.get('settings')).settings?.autoScan === true;
-      if (enabled) { observe(); markDirty(); } else stop();
-    } catch { enabled = false; stop(); }
+      const { settings = {} } = await api.storage.local.get('settings');
+      if (version !== refreshVersion) return;
+      ignored = OEHFilters.ignoredEmails(settings);
+      if (settings.autoScan !== true || !core.matches(location.href, core.policy(settings))) return;
+      const status = await api.runtime.sendMessage({ type: 'oehAutoStatus' });
+      if (version !== refreshVersion) return;
+      enabled = Boolean(status?.allowed || status?.feedBusy);
+      retryRefresh = !status;
+      if (enabled) { observe(); markDirty(); }
+    } catch { if (version === refreshVersion) { enabled = false; stop(); retryRefresh = true; } }
   }
   function cardFor(el) {
     let card = el?.closest?.(cards) || null;
@@ -126,6 +141,7 @@
     const emails = OEHExtractor.extractEmails([text, ...attributes].join('\n'));
     const textEmails = new Set(OEHExtractor.extractEmails(text));
     for (const email of emails) {
+      if (OEHFilters.isIgnored(email, ignored)) continue;
       const nearby = textEmails.has(email) ? text : attributes.find((a) => OEHExtractor.extractEmails(a).includes(email)) || text;
       const item = { ...base, email, snippet: core.snippet(nearby, email) };
       // A generic page growing around a known email is not new evidence.
@@ -157,10 +173,11 @@
   async function process() {
     if (!enabled || working) return;
     working = true;
+    const version = refreshVersion;
     let retry = false;
     try {
       const status = await api.runtime.sendMessage({ type: 'oehAutoStatus' });
-      if (!enabled) return;
+      if (!enabled || version !== refreshVersion) return;
       if (!status?.allowed) {
         if (status?.feedBusy) { paused = true; dirty = true; }
         else if (status && status.allowed === false) { enabled = false; stop(); }
@@ -180,9 +197,10 @@
         for (const card of roots) capture(card, cardInfo(card));
         if (scanGeneric) capture(document.body, { postUrl: core.permalink(location.href, location.href) || location.href, isPostPermalink: Boolean(core.permalink(location.href, location.href)), authorName: '', authorRole: '', authorCompany: '' }, linkedin && Boolean(document.querySelector(cards)));
       }
-      while (enabled && pending.size) {
+      while (enabled && version === refreshVersion && pending.size) {
         const batch = [...pending.entries()].slice(0, 100);
         const result = await api.runtime.sendMessage({ type: 'oehAutoContacts', items: batch.map(([, item]) => item) });
+        if (version !== refreshVersion) return;
         if (!result?.ok || result.ignored) { retry = true; break; }
         for (const [sig] of batch) { pending.delete(sig); seen.add(sig); }
         while (seen.size > 20000) seen.delete(seen.values().next().value);
@@ -201,6 +219,7 @@
   addEventListener('hashchange', markDirty);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) markDirty(); });
   setInterval(() => {
+    if (retryRefresh) { void refresh(); return; }
     if (!enabled) return;
     if (lastUrl !== location.href || lastTitle !== document.title) dirty = true;
     if (dirty || pending.size || linkedin || paused) schedule();

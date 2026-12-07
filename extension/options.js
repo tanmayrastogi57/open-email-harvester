@@ -1,7 +1,6 @@
-/* global OEHAutoScan */
+/* global OEHAutoScan, OEHFilters */
 const api = globalThis.browser || globalThis.chrome;
 const DEFAULTS = { autoScan: false, syncEnabled: true, analysisEnabled: true, openDashboardOnStartup: true, bridgeUrl: 'http://127.0.0.1:8765', bridgeToken: '' };
-const DEFAULT_SITES = ['linkedin.com', 'naukri.com', 'hirist.tech', 'wellfound.com', 'indeed.com'];
 const ids = Object.keys(DEFAULTS);
 let savedSettings = {};
 function bridgeHeaders(settings) { const headers = {}; if (settings.bridgeToken) headers.Authorization = 'Bearer ' + settings.bridgeToken; return headers; }
@@ -32,16 +31,17 @@ document.getElementById('allSites').onchange = renderScope;
   savedSettings = (await api.storage.local.get('settings')).settings || {};
   const s = Object.assign({}, DEFAULTS, savedSettings);
   for (const k of ids) { const e = document.getElementById(k); if (e.type === 'checkbox') e.checked = s[k]; else e.value = s[k]; }
-  // Existing broad opt-ins keep their scope. New installations default to the
-  // job-site allowlist, with the auto-scan toggle still off.
-  document.getElementById('allSites').checked = s.allSites === true || (s.allSites !== false && !Array.isArray(s.allowlist) && s.autoScan === true);
-  document.getElementById('allowlist').value = (Array.isArray(s.allowlist) ? s.allowlist : DEFAULT_SITES).join('\n');
+  // Only a previously explicit all-sites choice is preserved.
+  document.getElementById('allSites').checked = s.allSites === true;
+  document.getElementById('allowlist').value = (Array.isArray(s.allowlist) ? s.allowlist : OEHAutoScan.DEFAULT_SITES).join('\n');
+  document.getElementById('ignoreList').value = [...OEHFilters.ignoredEmails(s)].join('\n');
   renderScope(); document.getElementById('save').disabled = false;
 })();
 document.getElementById('save').onclick = async () => {
   const s = { ...savedSettings };
   for (const k of ids) { const e = document.getElementById(k); s[k] = e.type === 'checkbox' ? e.checked : e.value.trim(); }
   s.allSites = document.getElementById('allSites').checked;
+  s.ignoreList = OEHFilters.normalizeIgnoreList(document.getElementById('ignoreList').value);
   s.allowlist = [...new Set(document.getElementById('allowlist').value.split(/[\n,]+/).map((h) => h.trim().toLowerCase().replace(/^\*\./, '').replace(/^www\./, '')).filter(Boolean))];
   const msg = document.getElementById('msg');
   if (!/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/?$/.test(s.bridgeUrl)) { msg.textContent = 'Bridge URL must be localhost.'; return; }

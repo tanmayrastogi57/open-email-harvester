@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const M = require('../extension/src/bot-model.js');
 const S = require('../extension/src/store.js');
+const F = require('../extension/src/filters.js');
 const T1 = '2026-01-01T00:00:00.000Z';
 const T2 = '2026-01-02T00:00:00.000Z';
 const T3 = '2026-01-03T00:00:00.000Z';
@@ -117,7 +118,7 @@ function workerHarness(initial) {
   const startup = makeEvent();
   const installed = makeEvent();
   const api = {
-    storage: { local: { get: async () => ({ contacts }) }, onChanged: storageChanged },
+    storage: { local: { get: async () => ({ contacts }), set: async (items) => { if (Object.prototype.hasOwnProperty.call(items, 'contacts')) contacts = items.contacts; } }, onChanged: storageChanged },
     runtime: { onStartup: startup, onInstalled: installed },
     downloads: {
       onChanged: makeEvent(),
@@ -126,8 +127,15 @@ function workerHarness(initial) {
       cancel: async () => {},
     },
   };
-  const context = { chrome: api, OEHStore: { ...S }, OEHBotModel: M, TextEncoder, btoa, setTimeout, clearTimeout,
-    console: { warn: (...args) => warnings.push(args) }, navigator: { locks: { request: (_name, fn) => { queue = queue.catch(() => {}).then(fn); return queue; } } } };
+  const lockQueues = new Map();
+  const context = { chrome: api, OEHStore: { ...S }, OEHBotModel: M, OEHFilters: F, TextEncoder, btoa, setTimeout, clearTimeout,
+    console: { warn: (...args) => warnings.push(args) }, navigator: { locks: { request: (name, fn) => {
+      const prev = lockQueues.get(name) || Promise.resolve();
+      const work = prev.catch(() => {}).then(fn);
+      lockQueues.set(name, work);
+      queue = queue.catch(() => {}).then(() => work);
+      return work;
+    } } } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../extension/bot-worker.js'), 'utf8'), context);
   return { downloads, warnings, startup, installed, set: (items) => { contacts = items; storageChanged.emit({ contacts: { newValue: items } }, 'local'); }, fail: (value) => { failCSV = value; }, flush: async () => { await queue.catch(() => {}); await new Promise((resolve) => setImmediate(resolve)); } };
 }

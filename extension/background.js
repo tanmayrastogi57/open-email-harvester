@@ -1,24 +1,42 @@
 /* exported mergeJobs, analyzePostRemotely, fallbackJob, looksLikeJobOpportunity */
-/* global OEHExtractor, OEHValidate, OEHStore, OEHAutoScan, startFeedScan, resumeFeed, FEED_ALARM, importScripts */
+/* global OEHExtractor, OEHValidate, OEHStore, OEHAutoScan, OEHFilters, startFeedScan, resumeFeed, FEED_ALARM, importScripts */
 if (typeof importScripts === 'function' && typeof OEHExtractor === 'undefined') {
-  importScripts('src/browser-shim.js', 'src/extractor.js', 'src/validate.js', 'src/store.js', 'src/auto-scan-core.js', 'src/feed-page.js', 'src/feed-run.js');
+  importScripts('src/browser-shim.js', 'src/extractor.js', 'src/validate.js', 'src/store.js', 'src/filters.js', 'src/auto-scan-core.js', 'src/feed-page.js', 'src/feed-run.js');
 }
 const api = globalThis.browser || globalThis.chrome;
 const DEFAULTS = { autoScan: false, syncEnabled: true, analysisEnabled: true, openDashboardOnStartup: true, bridgeUrl: 'http://127.0.0.1:8765', bridgeToken: '' };
 const log = (...args) => console.info('[OEH]', ...args);
 const AUTO_ID = 'oeh-auto-observer';
-const AUTO_FILES = ['src/extractor.js', 'src/auto-scan-core.js', 'observer.js'];
+const AUTO_FILES = ['src/extractor.js', 'src/auto-scan-core.js', 'src/filters.js', 'observer.js'];
 
 async function getSettings() {
   const saved = (await api.storage.local.get('settings')).settings || {};
   const settings = Object.assign({}, DEFAULTS, saved);
   if (!Object.prototype.hasOwnProperty.call(saved, 'syncEnabled')) settings.syncEnabled = true;
   if (!Object.prototype.hasOwnProperty.call(saved, 'analysisEnabled')) settings.analysisEnabled = true;
+  settings.allSites = saved.allSites === true;
+  settings.allowlist = Array.isArray(saved.allowlist) ? saved.allowlist : [...OEHAutoScan.DEFAULT_SITES];
+  settings.ignoreList = [...OEHFilters.ignoredEmails(saved)];
   return settings;
 }
 async function getContacts() { return (await api.storage.local.get('contacts')).contacts || []; }
 async function setContacts(list) { await api.storage.local.set({ contacts: list }); }
 async function getJobs() { return (await api.storage.local.get('jobPosts')).jobPosts || []; }
+
+// Purge persisted contact records and job contact lists under the shared lock.
+async function purgeIgnored() {
+  return navigator.locks.request('oeh-contacts', async () => {
+    const ignored = OEHFilters.ignoredEmails(await getSettings());
+    const contacts = await getContacts();
+    const jobs = await getJobs();
+    const cleanContacts = OEHFilters.filterContacts(contacts, ignored);
+    const cleanJobs = OEHFilters.filterJobs(jobs, ignored);
+    const changes = {};
+    if (cleanContacts.length !== contacts.length) changes.contacts = cleanContacts;
+    if (JSON.stringify(cleanJobs) !== JSON.stringify(jobs)) changes.jobPosts = cleanJobs;
+    if (Object.keys(changes).length) await api.storage.local.set(changes);
+  });
+}
 
 function mergeJobs(list, incoming) {
   const map = new Map(list.map((job) => [String(job.id || job.postId || job.sourceUrl || ''), job]));
@@ -67,6 +85,8 @@ async function syncToBridge(items, timeoutMs) {
   const s = await getSettings();
   const base = bridgeBase(s);
   if (!s.syncEnabled || !base) return { synced: false };
+  items = OEHFilters.filterContacts(items, OEHFilters.ignoredEmails(s));
+  if (!items.length) return { synced: false };
   try {
     const r = await fetch(base + '/contacts', { method: 'POST', headers: bridgeHeaders(s), body: JSON.stringify(items), ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}) });
     return { synced: r.ok };
@@ -76,6 +96,7 @@ async function syncToBridge(items, timeoutMs) {
 async function syncJobsToBridge(items) {
   const s = await getSettings();
   const base = bridgeBase(s);
+  items = OEHFilters.filterJobs(items, OEHFilters.ignoredEmails(s));
   if (!s.syncEnabled || !base || !items.length) return { synced: false };
   try {
     const r = await fetch(base + '/jobs', { method: 'POST', headers: bridgeHeaders(s), body: JSON.stringify(items) });
@@ -113,14 +134,16 @@ async function scanTab(tabId) {
   const [res] = await api.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
   if (!res || !res.result) throw new Error('Could not read this page');
   const scan = OEHExtractor.extractAll(res.result);
-  const items = OEHStore.fromScan(scan).map((c) => (c.email ? Object.assign(c, { validity: OEHValidate.validate(c.email).status }) : c));
-  const { list, added } = await navigator.locks.request('oeh-contacts', async () => {
-    const merged = OEHStore.merge(await getContacts(), items);
+  const candidates = OEHStore.fromScan(scan).map((c) => (c.email ? Object.assign(c, { validity: OEHValidate.validate(c.email).status }) : c));
+  const { list, added, items } = await navigator.locks.request('oeh-contacts', async () => {
+    const ignored = OEHFilters.ignoredEmails(await getSettings());
+    const items = OEHFilters.filterContacts(candidates, ignored);
+    const merged = OEHStore.merge(OEHFilters.filterContacts(await getContacts(), ignored), items);
     await setContacts(merged.list);
-    return merged;
+    return { ...merged, items };
   });
   const sync = await syncToBridge(items);
-  return { scan: { url: scan.url, title: scan.title, emails: scan.emails.length, phones: scan.phones.length, socials: scan.socials.length }, added, total: list.length, sync };
+  return { scan: { url: scan.url, title: scan.title, emails: items.filter((c) => c.email).length, phones: scan.phones.length, socials: scan.socials.length }, added, total: list.length, sync };
 }
 
 // Use persistent registration for future navigations. Only the intersection of
@@ -167,13 +190,14 @@ async function ingestAuto(msg, sender) {
   // authorization check and the contact commit. Bridge I/O is outside locks.
   const result = await navigator.locks.request('oeh-feed-start', async () => {
     if (!(await autoStatus(sender)).allowed) return { ok: true, ignored: true };
-    const items = msg.items.map((row) => autoItem(row, sender)).filter(Boolean);
-    if (!items.length) return { ok: true, added: 0, items: [] };
+    const candidates = msg.items.map((row) => autoItem(row, sender)).filter(Boolean);
     return navigator.locks.request('oeh-contacts', async () => {
       if (!(await autoStatus(sender)).allowed) return { ok: true, ignored: true };
+      const ignored = OEHFilters.ignoredEmails(await getSettings());
+      const items = OEHFilters.filterContacts(candidates, ignored);
       const old = await getContacts();
       const before = JSON.stringify(old);
-      const merged = OEHStore.merge(old, items);
+      const merged = OEHStore.merge(OEHFilters.filterContacts(old, ignored), items);
       if (JSON.stringify(merged.list) !== before) await setContacts(merged.list);
       return { ok: true, added: merged.added, total: merged.list.length, items };
     });
@@ -209,11 +233,24 @@ async function reconcileAuto() {
 }
 function refreshAutoRegistration() { void reconcileAuto().catch((e) => log('auto registration error', String(e.message || e))); }
 api.runtime.onInstalled.addListener(refreshAutoRegistration);
+api.runtime.onInstalled.addListener(() => {
+  void (async () => {
+    const saved = (await api.storage.local.get('settings')).settings || {};
+    // Persist new policy fields without overwriting unrelated settings.
+    if (typeof saved.allSites !== 'boolean' || !Array.isArray(saved.allowlist) || !Array.isArray(saved.ignoreList)) {
+      await api.storage.local.set({ settings: { ...saved, allSites: saved.allSites === true, allowlist: Array.isArray(saved.allowlist) ? saved.allowlist : [...OEHAutoScan.DEFAULT_SITES], ignoreList: [...OEHFilters.ignoredEmails(saved)] } });
+    }
+    await purgeIgnored();
+  })().catch((e) => log('ignore-list initialization error', String(e.message || e)));
+});
 api.runtime.onStartup.addListener(refreshAutoRegistration);
 api.permissions.onAdded.addListener(refreshAutoRegistration);
 api.permissions.onRemoved.addListener(refreshAutoRegistration);
 api.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.settings) refreshAutoRegistration();
+  if (area === 'local' && changes.settings) {
+    refreshAutoRegistration();
+    void purgeIgnored().catch((e) => log('ignore-list cleanup error', String(e.message || e)));
+  }
   if (area === 'session' && changes.feedRun) {
     const previous = changes.feedRun.oldValue;
     const next = changes.feedRun.newValue;

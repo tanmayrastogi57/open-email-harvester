@@ -1,7 +1,7 @@
-/* global importScripts, OEHStore, OEHBotModel */
-// Keep the issue-01 worker and its feed/observer code unchanged.
+/* global importScripts, OEHStore, OEHBotModel, OEHFilters */
+// Load the shared contact policy before background/feed handlers.
 if (typeof importScripts === 'function' && typeof OEHStore === 'undefined') {
-  importScripts('src/browser-shim.js', 'src/extractor.js', 'src/validate.js', 'src/store.js', 'src/bot-model.js', 'src/auto-scan-core.js', 'src/feed-page.js', 'src/feed-run.js', 'background.js');
+  importScripts('src/browser-shim.js', 'src/extractor.js', 'src/validate.js', 'src/store.js', 'src/bot-model.js', 'src/filters.js', 'src/auto-scan-core.js', 'src/feed-page.js', 'src/feed-run.js', 'background.js');
 }
 (function () {
   'use strict';
@@ -56,10 +56,16 @@ if (typeof importScripts === 'function' && typeof OEHStore === 'undefined') {
   }
   async function exportLatest() {
     await navigator.locks.request('oeh-bot-export', async () => {
-      const { contacts } = await api.storage.local.get('contacts');
-      const items = OEHBotModel.records(Array.isArray(contacts) ? contacts : []);
+      const items = await navigator.locks.request('oeh-contacts', async () => {
+        const { contacts, settings } = await api.storage.local.get(['contacts', 'settings']);
+        const ignored = OEHFilters.ignoredEmails(settings || {});
+        const old = Array.isArray(contacts) ? contacts : [];
+        const clean = OEHFilters.filterContacts(old, ignored);
+        if (clean.length !== old.length) await api.storage.local.set({ contacts: clean });
+        return OEHFilters.filterContacts(OEHBotModel.records(clean), ignored);
+      });
       const json = JSON.stringify(items, null, 2) + '\n';
-      // Both files are attempted even if one download fails. Never modify contacts.
+      // Both files are attempted even if one download fails.
       const errors = [];
       for (const [name, mime, data] of [[CSV, 'text/csv', OEHBotModel.toCSV(items)], [JSON_FILE, 'application/json', json]]) {
         try { await download(name, mime, data); } catch (error) { errors.push(`${name}: ${error.message || error}`); }
@@ -71,7 +77,7 @@ if (typeof importScripts === 'function' && typeof OEHStore === 'undefined') {
     void exportLatest().catch((error) => console.warn('[OEH] Bot export failed:', error.message || error));
   }
   api.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && Object.prototype.hasOwnProperty.call(changes, 'contacts')) scheduleExport();
+    if (area === 'local' && (Object.prototype.hasOwnProperty.call(changes, 'contacts') || Object.prototype.hasOwnProperty.call(changes, 'settings'))) scheduleExport();
   });
   api.runtime.onInstalled.addListener(scheduleExport);
   api.runtime.onStartup.addListener(scheduleExport);

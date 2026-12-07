@@ -1,6 +1,7 @@
 /* Shared auto-scan policy and capture helpers; usable from node:test. */
 (function (root) {
   'use strict';
+  const DEFAULT_SITES = Object.freeze(['linkedin.com', 'naukri.com', 'hirist.tech', 'wellfound.com', 'indeed.com']);
   const clean = (value, max = 300) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
   function host(value) {
     try { return new URL(value).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; }
@@ -12,8 +13,8 @@
     return /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(h) && !localHost(h) ? h : '';
   }
   function policy(settings) {
-    if (settings.allSites === true || (settings.allSites !== false && !Array.isArray(settings.allowlist))) return ['http://*/*', 'https://*/*'];
-    return [...new Set((Array.isArray(settings.allowlist) ? settings.allowlist : []).map(domain).filter(Boolean))].flatMap((h) => [`http://*.${h}/*`, `https://*.${h}/*`]);
+    if (settings.allSites === true) return ['http://*/*', 'https://*/*'];
+    return [...new Set((Array.isArray(settings.allowlist) ? settings.allowlist : DEFAULT_SITES).map(domain).filter(Boolean))].flatMap((h) => [`http://*.${h}/*`, `https://*.${h}/*`]);
   }
   function parse(pattern) {
     const m = /^(https?|\*):\/\/([^/]+)\/.*$/.exec(pattern);
@@ -71,7 +72,7 @@
   function signature(item) {
     return JSON.stringify([item.email, item.postUrl, item.authorName, item.authorRole, item.authorCompany, item.snippet, item.pageTitle]);
   }
-  const api = { clean, host, isLinkedIn, policy, grantedPatterns, matches, permalink, urnPermalink, snippet, signature };
+  const api = { DEFAULT_SITES, clean, host, isLinkedIn, policy, grantedPatterns, matches, permalink, urnPermalink, snippet, signature };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.OEHAutoScan = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

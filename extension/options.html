@@ -7,6 +7,7 @@
 <label><input type="checkbox" id="autoScan"> Auto-scan new and updated page content <small>(off by default; requires site access)</small></label>
 <label><input type="checkbox" id="allSites"> Allow auto-scan on all HTTP and HTTPS sites</label>
 <label>Auto-scan site allowlist<textarea id="allowlist" rows="4" placeholder="linkedin.com&#10;naukri.com"></textarea><small>One domain per line (subdomains included). Used unless all sites is enabled. Localhost is excluded.</small></label>
+<label>Ignored email addresses<textarea id="ignoreList" rows="4" placeholder="name@example.com"></textarea><small>One email per line, case-insensitive. Applies to manual scans, auto-scan, feed scans and bot exports. Remove an entry to allow it again.</small></label>
 <label><input type="checkbox" id="syncEnabled"> Sync new contacts to local AI bridge</label>
 <label><input type="checkbox" id="analysisEnabled"> Analyze scanned LinkedIn posts with the local model <small>(the bridge must be running; post text stays on localhost)</small></label>
 <label><input type="checkbox" id="openDashboardOnStartup"> Open the local dashboard when Chrome starts <small>(requires the one-time Windows auto-start setup)</small></label>
@@ -17,5 +18,5 @@
 <div id="gmailStatus" aria-live="polite" data-state="checking">Checking Gmail connection…</div>
 <button id="connectGmail" type="button">Connect Gmail</button><button id="syncGmail" type="button" disabled>Sync now</button><button id="disconnectGmail" type="button" disabled>Disconnect</button>
 <hr><button id="save" type="button" disabled>Save</button> <span id="msg" aria-live="polite"></span>
-<script src="src/browser-shim.js"></script><script src="src/auto-scan-core.js"></script><script src="options.js"></script>
+<script src="src/browser-shim.js"></script><script src="src/auto-scan-core.js"></script><script src="src/filters.js"></script><script src="options.js"></script>
 </body></html>

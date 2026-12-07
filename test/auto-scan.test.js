@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const C = require('../extension/src/auto-scan-core.js');
 const S = require('../extension/src/store.js');
+const F = require('../extension/src/filters.js');
 
 test('auto-scan is opt-in and intersects the allowlist with actual grants', () => {
   assert.deepEqual(C.grantedPatterns({ autoScan: false }, ['<all_urls>']), []);
@@ -81,7 +82,7 @@ function harness() {
   let interval;
   let nextId = 0;
   let state = { allowed: true, feedBusy: false };
-  let settings = { autoScan: true };
+  let settings = { autoScan: true, allSites: true };
   let failOnce = false;
   const timeouts = new Map();
   const messages = [];
@@ -89,7 +90,7 @@ function harness() {
   const body = { innerText: '', querySelectorAll: () => [], closest: () => null, getAttribute: () => null };
   const document = { body, title: 'Example', visibilityState: 'visible', addEventListener() {}, querySelectorAll: () => [] };
   const context = vm.createContext({
-    OEHAutoScan: C,
+    OEHAutoScan: C, OEHFilters: F,
     OEHExtractor: { extractEmails: (s) => [...new Set((String(s).match(/[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi) || []).map((e) => e.toLowerCase()))] },
     chrome: { storage: { local: { get: async () => ({ settings }) }, onChanged: { addListener(fn) { changes.push(fn); } } }, runtime: {
       onMessage: { addListener() {} }, sendMessage: async (msg) => {
