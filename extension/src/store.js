@@ -3,6 +3,35 @@
   'use strict';
   function key(c) { return (c.email || c.phone || c.url || '').toLowerCase(); }
 
+  // Preserve evidence from distinct posts, but keep each post's fields together.
+  // A later render may add a permalink, a longer snippet, or author metadata.
+  function mergeContext(prev, incoming) {
+    const out = { ...prev };
+    for (const field of ['postUrl', 'authorName', 'authorRole', 'authorCompany', 'pageTitle', 'site']) {
+      if (incoming[field]) out[field] = incoming[field];
+    }
+    if (incoming.snippet && (!out.snippet || incoming.snippet.length >= out.snippet.length)) out.snippet = incoming.snippet;
+    out.isPostPermalink = Boolean(prev.isPostPermalink || incoming.isPostPermalink);
+    return out;
+  }
+  function mergePostContexts(prev, incoming) {
+    if (!Array.isArray(incoming.postContexts) || !incoming.postContexts.length) return;
+    const contexts = new Map((Array.isArray(prev.postContexts) ? prev.postContexts : []).filter((c) => c?.postUrl).map((c) => [c.postUrl, c]));
+    for (const c of incoming.postContexts) {
+      if (!c?.postUrl) continue;
+      contexts.set(c.postUrl, mergeContext(contexts.get(c.postUrl) || {}, c));
+    }
+    // Prefer a real post URL over a search-page fallback. Keep a bounded history.
+    const rows = [...contexts.values()];
+    const preferred = rows.find((c) => c.postUrl === prev.postUrl && c.isPostPermalink) || rows.find((c) => c.isPostPermalink) || rows.find((c) => c.postUrl === prev.postUrl) || rows[0];
+    if (!preferred) return;
+    prev.postContexts = [preferred, ...rows.filter((c) => c !== preferred).slice(-19)];
+    for (const field of ['postUrl', 'isPostPermalink', 'snippet', 'authorName', 'authorRole', 'authorCompany', 'site', 'pageTitle']) prev[field] = preferred[field] || (field === 'isPostPermalink' ? false : '');
+    if (!prev.name && preferred.authorName) prev.name = preferred.authorName;
+    if (!prev.role && preferred.authorRole) prev.role = preferred.authorRole;
+    if ((!prev.company || prev.company === preferred.site) && preferred.authorCompany) prev.company = preferred.authorCompany;
+  }
+
   function merge(list, incoming) {
     const map = new Map(list.map((c) => [key(c), c]));
     let added = 0;
@@ -18,8 +47,13 @@
         if (!prev.company && c.company) prev.company = c.company;
         if (!prev.role && c.role) prev.role = c.role;
         if (c.notes && !prev.notes) prev.notes = c.notes;
+        if (!prev.validity && c.validity) prev.validity = c.validity;
+        mergePostContexts(prev, c);
       } else {
-        map.set(k, Object.assign({ id: k, tags: [], sources: [], jobPostIds: [], notes: '', createdAt: new Date().toISOString() }, c));
+        const next = Object.assign({ id: k, tags: [], sources: [], jobPostIds: [], notes: '', createdAt: new Date().toISOString() }, c);
+        if (next.email) next.email = k;
+        mergePostContexts(next, c);
+        map.set(k, next);
         added++;
       }
     }

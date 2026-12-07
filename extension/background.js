@@ -1,11 +1,13 @@
 /* exported mergeJobs, analyzePostRemotely, fallbackJob, looksLikeJobOpportunity */
-/* global OEHExtractor, OEHValidate, OEHStore, startFeedScan, resumeFeed, FEED_ALARM, importScripts */
+/* global OEHExtractor, OEHValidate, OEHStore, OEHAutoScan, startFeedScan, resumeFeed, FEED_ALARM, importScripts */
 if (typeof importScripts === 'function' && typeof OEHExtractor === 'undefined') {
-  importScripts('src/browser-shim.js', 'src/extractor.js', 'src/validate.js', 'src/store.js', 'src/feed-page.js', 'src/feed-run.js');
+  importScripts('src/browser-shim.js', 'src/extractor.js', 'src/validate.js', 'src/store.js', 'src/auto-scan-core.js', 'src/feed-page.js', 'src/feed-run.js');
 }
 const api = globalThis.browser || globalThis.chrome;
 const DEFAULTS = { autoScan: false, syncEnabled: true, analysisEnabled: true, openDashboardOnStartup: true, bridgeUrl: 'http://127.0.0.1:8765', bridgeToken: '' };
 const log = (...args) => console.info('[OEH]', ...args);
+const AUTO_ID = 'oeh-auto-observer';
+const AUTO_FILES = ['src/extractor.js', 'src/auto-scan-core.js', 'observer.js'];
 
 async function getSettings() {
   const saved = (await api.storage.local.get('settings')).settings || {};
@@ -61,12 +63,12 @@ async function openDashboardOnStartup() {
   if (await waitForBridge(base)) await api.tabs.create({ url: base + '/outreach/dashboard' });
 }
 
-async function syncToBridge(items) {
+async function syncToBridge(items, timeoutMs) {
   const s = await getSettings();
   const base = bridgeBase(s);
   if (!s.syncEnabled || !base) return { synced: false };
   try {
-    const r = await fetch(base + '/contacts', { method: 'POST', headers: bridgeHeaders(s), body: JSON.stringify(items) });
+    const r = await fetch(base + '/contacts', { method: 'POST', headers: bridgeHeaders(s), body: JSON.stringify(items), ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}) });
     return { synced: r.ok };
   } catch (e) { return { synced: false, error: String(e) }; }
 }
@@ -121,12 +123,114 @@ async function scanTab(tabId) {
   return { scan: { url: scan.url, title: scan.title, emails: scan.emails.length, phones: scan.phones.length, socials: scan.socials.length }, added, total: list.length, sync };
 }
 
+// Use persistent registration for future navigations. Only the intersection of
+// the user's policy and actual host grants is registered; no activeTab shortcut.
+async function autoPatterns() {
+  const [settings, permissions] = await Promise.all([getSettings(), api.permissions.getAll()]);
+  return OEHAutoScan.grantedPatterns(settings, permissions.origins);
+}
+async function autoStatus(sender) {
+  if (sender.id !== api.runtime.id || sender.frameId !== 0 || !Number.isInteger(sender.tab?.id)) return { allowed: false };
+  const url = sender.url || sender.tab.url || '';
+  if (!OEHAutoScan.matches(url, await autoPatterns())) return { allowed: false };
+  const { feedRun } = await api.storage.session.get('feedRun');
+  const feedBusy = feedRun?.tabId === sender.tab.id || feedRun?.sourceId === sender.tab.id;
+  return { allowed: !feedBusy, feedBusy };
+}
+function autoItem(row, sender) {
+  if (!row || typeof row.email !== 'string' || row.email.length > 254) return null;
+  const email = OEHExtractor.normalizeEmail(row.email);
+  if (!OEHExtractor.extractEmails(email).includes(email)) return null;
+  const validity = OEHValidate.validate(email).status;
+  if (validity === 'invalid') return null;
+  let url = sender.url || sender.tab.url;
+  try {
+    const captured = new URL(row.pageUrl);
+    if (captured.origin === new URL(url).origin) url = captured.href;
+  } catch { /* Use the trusted sender URL. */ }
+  const site = OEHAutoScan.host(url);
+  const permalink = OEHAutoScan.permalink(row.postUrl, url);
+  const postUrl = permalink || url;
+  const authorName = OEHAutoScan.clean(row.authorName, 240);
+  const authorRole = OEHAutoScan.clean(row.authorRole, 500);
+  const authorCompany = OEHAutoScan.clean(row.authorCompany, 240);
+  const snippet = OEHAutoScan.clean(row.snippet, 300);
+  const pageTitle = OEHAutoScan.clean(row.pageTitle, 500);
+  const context = { postUrl, isPostPermalink: Boolean(permalink), snippet, authorName, authorRole, authorCompany, pageTitle, site };
+  return { type: 'email', email, domain: email.split('@')[1], validity,
+    name: authorName || OEHExtractor.guessName(email), role: authorRole, company: authorCompany,
+    sources: [postUrl], ...context, postContexts: [context] };
+}
+async function ingestAuto(msg, sender) {
+  if (!Array.isArray(msg.items) || msg.items.length > 100) return { ok: false, error: 'Invalid auto-scan batch' };
+  // Same lock as startFeedScan prevents the feed run from starting between the
+  // authorization check and the contact commit. Bridge I/O is outside locks.
+  const result = await navigator.locks.request('oeh-feed-start', async () => {
+    if (!(await autoStatus(sender)).allowed) return { ok: true, ignored: true };
+    const items = msg.items.map((row) => autoItem(row, sender)).filter(Boolean);
+    if (!items.length) return { ok: true, added: 0, items: [] };
+    return navigator.locks.request('oeh-contacts', async () => {
+      if (!(await autoStatus(sender)).allowed) return { ok: true, ignored: true };
+      const old = await getContacts();
+      const before = JSON.stringify(old);
+      const merged = OEHStore.merge(old, items);
+      if (JSON.stringify(merged.list) !== before) await setContacts(merged.list);
+      return { ok: true, added: merged.added, total: merged.list.length, items };
+    });
+  });
+  const { items, ...reply } = result;
+  // Do not make local capture depend on localhost being available.
+  if (items?.length) {
+    // Wait outside the storage locks, with a short deadline so an
+    // unavailable bridge cannot stall continuous scanning.
+    await syncToBridge(items, 4000);
+  }
+  return reply;
+}
+async function reconcileAuto() {
+  return navigator.locks.request('oeh-auto-registration', async () => {
+    const matches = await autoPatterns();
+    const existing = (await api.scripting.getRegisteredContentScripts({ ids: [AUTO_ID] }))[0];
+    if (existing && (!matches.length || JSON.stringify([...existing.matches].sort()) !== JSON.stringify(matches) || JSON.stringify(existing.js) !== JSON.stringify(AUTO_FILES))) {
+      await api.scripting.unregisterContentScripts({ ids: [AUTO_ID] });
+    }
+    if (matches.length && (!existing || JSON.stringify([...existing.matches].sort()) !== JSON.stringify(matches) || JSON.stringify(existing.js) !== JSON.stringify(AUTO_FILES))) {
+      await api.scripting.registerContentScripts([{ id: AUTO_ID, matches, js: AUTO_FILES, runAt: 'document_idle', allFrames: false, persistAcrossSessions: true }]);
+    }
+    // Registration does not inject into pages already open when settings change.
+    const tabs = await api.tabs.query({});
+    await Promise.allSettled(tabs.filter((tab) => Number.isInteger(tab.id)).map(async (tab) => {
+      if (OEHAutoScan.matches(tab.url || '', matches)) {
+        try { await api.scripting.executeScript({ target: { tabId: tab.id }, files: AUTO_FILES }); } catch { /* Restricted or navigating page. */ }
+      }
+      try { await api.tabs.sendMessage(tab.id, { type: 'oehAutoWake' }, { frameId: 0 }); } catch { /* No observer in this tab. */ }
+    }));
+  });
+}
+function refreshAutoRegistration() { void reconcileAuto().catch((e) => log('auto registration error', String(e.message || e))); }
+api.runtime.onInstalled.addListener(refreshAutoRegistration);
+api.runtime.onStartup.addListener(refreshAutoRegistration);
+api.permissions.onAdded.addListener(refreshAutoRegistration);
+api.permissions.onRemoved.addListener(refreshAutoRegistration);
+api.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.settings) refreshAutoRegistration();
+  if (area === 'session' && changes.feedRun) {
+    const previous = changes.feedRun.oldValue;
+    const next = changes.feedRun.newValue;
+    if (previous?.tabId === next?.tabId && previous?.sourceId === next?.sourceId) return;
+    const ids = new Set([previous?.tabId, previous?.sourceId, next?.tabId, next?.sourceId].filter(Number.isInteger));
+    for (const id of ids) void api.tabs.sendMessage(id, { type: 'oehAutoWake' }, { frameId: 0 }).catch(() => {});
+  }
+});
+
 api.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === FEED_ALARM) void resumeFeed();
 });
 
-api.runtime.onMessage.addListener((msg, _sender, reply) => {
+api.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
+    if (msg.type === 'oehAutoStatus') return autoStatus(sender);
+    if (msg.type === 'oehAutoContacts') return ingestAuto(msg, sender);
     if (msg.type === 'scan') return scanTab(msg.tabId);
     if (msg.type === 'scanFeed') return startFeedScan(msg.tabId, msg.options || {});
     if (msg.type === 'syncAll') return { contacts: await syncToBridge(await getContacts()), jobs: await syncJobsToBridge(await getJobs()) };
@@ -143,13 +247,4 @@ api.commands && api.commands.onCommand.addListener(async (cmd) => {
   if (cmd !== 'scan-page') return;
   const [tab] = await api.tabs.query({ active: true, currentWindow: true });
   if (tab) scanTab(tab.id).catch(() => {});
-});
-
-// Auto-scan only runs when the user enabled it AND granted optional host permission.
-api.tabs.onUpdated.addListener(async (tabId, info, tab) => {
-  if (info.status !== 'complete' || !/^https?:/.test(tab.url || '')) return;
-  const s = await getSettings();
-  if (!s.autoScan || (await api.storage.session.get('feedRun')).feedRun?.tabId === tabId) return;
-  const ok = await api.permissions.contains({ origins: ['<all_urls>'] });
-  if (ok) scanTab(tabId).catch(() => {});
 });

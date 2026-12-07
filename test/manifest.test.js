@@ -17,7 +17,7 @@ test('MV3 targets load the same background scripts using their own startup mecha
   const event = { addListener() {} };
   vm.runInNewContext(fs.readFileSync(path.join(extension, worker), 'utf8'), {
     importScripts: (...files) => scripts.push(...files),
-    chrome: { alarms: { onAlarm: event }, runtime: { onMessage: event, onStartup: event }, tabs: { onUpdated: event } },
+    chrome: { alarms: { onAlarm: event }, runtime: { onMessage: event, onStartup: event, onInstalled: event }, permissions: { onAdded: event, onRemoved: event }, storage: { onChanged: event }, tabs: { onUpdated: event } },
   });
   assert.deepEqual(firefox.background.scripts, [...scripts, worker]);
   for (const file of scripts) assert.ok(fs.statSync(path.join(extension, file)).isFile(), file);

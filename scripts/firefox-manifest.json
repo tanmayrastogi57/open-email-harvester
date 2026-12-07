@@ -1,6 +1,6 @@
 {
   "background": {
-    "scripts": ["src/browser-shim.js", "src/extractor.js", "src/validate.js", "src/store.js", "src/feed-page.js", "src/feed-run.js", "background.js"]
+    "scripts": ["src/browser-shim.js", "src/extractor.js", "src/validate.js", "src/store.js", "src/auto-scan-core.js", "src/feed-page.js", "src/feed-run.js", "background.js"]
   },
   "browser_specific_settings": {
     "gecko": {
